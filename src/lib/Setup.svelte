@@ -63,7 +63,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     <footer>
-      <p class="dim">Replayer starts recording your screen and audio into memory when you finish.</p>
+      <p class="dim">Replayer starts recording your screen and audio into memory when you click Finish.</p>
       <button class="primary" disabled={saving || !config.clipsDir.trim()}>Finish</button>
     </footer>
   </form>

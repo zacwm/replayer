@@ -79,9 +79,9 @@
     if (video && info && !player) player = new TrackPlayer(video, info.key, info.tracks.length, info.duration);
   });
   $effect(() => {
-    // Reactive on both the sliders and the player, which is created after this first runs.
-    // Bail out first: `player?.setGain(m.volume)` would skip reading the volume, and so
-    // never notice it changing.
+    // This runs again when a slider or the player changes. The player doesn't exist on the
+    // first run. Return early then, because `player?.setGain(m.volume)` would not read the
+    // volume, and Svelte only tracks values that were read.
     const p = player;
     if (!p) return;
     mix.forEach((m, i) => p.setGain(i, m.on ? m.volume : 0));
@@ -201,7 +201,7 @@
       notify('Trimmed clip saved');
       onsaved();
     } catch (e) {
-      if (String(e) !== 'Cancelled') notify(`Could not trim: ${e}`, true);
+      if (String(e) !== 'Cancelled') notify(`Replayer can't trim this clip. ${e}`, true);
     } finally {
       progress = null;
     }
@@ -222,7 +222,7 @@
   </header>
 
   {#if problem}
-    <p class="note error">This clip can't be opened. {problem}</p>
+    <p class="note error">Replayer can't open this clip. {problem}</p>
   {:else if !info}
     <p class="note dim">Opening clip…</p>
   {:else}
@@ -307,7 +307,7 @@
         <label title="Copies the video without re-encoding. The start moves back to the nearest keyframe, up to a few seconds.">
           <input type="checkbox" bind:checked={lossless} /> Lossless, less exact start
         </label>
-        <span class="gap dim">Unticked tracks are left out.</span>
+        <span class="gap dim">Unticked tracks won't be in the trimmed clip.</span>
         <button class="primary" onclick={trim}>Save trimmed clip…</button>
       {:else}
         <div class="progress"><i style:width="{progress * 100}%"></i></div>

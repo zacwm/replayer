@@ -1,7 +1,7 @@
 //! Places audio from any number of devices onto one shared timeline.
 //!
 //! Every source delivers packets stamped with the system clock. Mixing by timestamp
-//! keeps tracks in sync with the video, and silence simply is where nothing was written.
+//! keeps tracks in sync with the video, and a track is silent wherever no source wrote to it.
 
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -63,8 +63,8 @@ impl TrackMixer {
         let mut repeat = None;
         let pos = match cursor.0 {
             Some(next) if (stamped - next).abs() <= JUMP => {
-                // Sound cards run slightly fast or slow. Nudge by one sample per
-                // packet, which is inaudible, instead of letting the error build up.
+                // Sound cards run slightly fast or slow. Shift by one sample per
+                // packet, which is inaudible, so the error does not build up.
                 if stamped - next > DRIFT {
                     repeat = frames.first().copied();
                 } else if next - stamped > DRIFT && !frames.is_empty() {

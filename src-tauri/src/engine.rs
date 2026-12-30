@@ -137,7 +137,7 @@ impl Engine {
         // Audio reaches the buffer slightly later than video. Let it catch up, then
         // end the clip at the moment the key was pressed.
         std::thread::sleep(Duration::from_millis(250));
-        let snap = buffer.snapshot(pressed).context("Nothing recorded yet, try again in a moment")?;
+        let snap = buffer.snapshot(pressed).context("Nothing is recorded yet. Try again in a few seconds")?;
         if cfg.clear_after_save {
             buffer.clear();
         }

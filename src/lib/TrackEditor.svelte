@@ -50,7 +50,7 @@
       </select>
       <div class="detail">
         {#if source.kind === 'desktop'}
-          <span class="dim">{source.exclude.length ? 'Except' : 'Everything, or leave out'}</span>
+          <span class="dim">Everything except</span>
           <AppList bind:apps={source.exclude} running={devices.apps} />
         {:else if source.kind === 'app'}
           <AppList bind:apps={source.apps} running={devices.apps} />
@@ -62,8 +62,8 @@
               <option value={source.device}>Not connected</option>
             {/if}
           </select>
-          <label title="Use this if your voice comes out of one side only">
-            <input type="checkbox" bind:checked={source.mono} /> Centre
+          <label title="Use this if you only hear the microphone on one side">
+            <input type="checkbox" bind:checked={source.mono} /> Center
           </label>
         {/if}
       </div>

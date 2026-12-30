@@ -1,5 +1,6 @@
-//! Monitor capture: Windows Graphics Capture -> GPU scale and colour convert -> encoder.
-//! Frames never leave the graphics card, which is what keeps the cost to games low.
+//! Monitor capture. Windows Graphics Capture delivers each frame, the GPU scales it and
+//! converts its color, and the encoder compresses it. Frames stay in graphics memory, so
+//! nothing copies them through the CPU.
 
 use crate::buffer::{ReplayBuffer, HNS};
 use crate::config::{Codec, Config};
@@ -404,7 +405,7 @@ float4 vs(uint i : SV_VertexID) : SV_Position {
 float4 ps(float4 p : SV_Position) : SV_Target {
     // scRGB: linear light, 1.0 = 80 nits. Rescale so normal white is 1.0.
     float3 c = max(src.Load(int3(p.xy, 0)).rgb / white, 0);
-    // Leave ordinary colours alone and squeeze highlights into the last 10%.
+    // Leave ordinary colors alone and compress highlights into the last 10%.
     const float knee = 0.9;
     float m = max(c.r, max(c.g, c.b));
     if (m > knee) {

@@ -59,6 +59,10 @@
 </section>
 
 <style>
+  /* Error messages from Rust start in lower case. */
+  .error::first-letter {
+    text-transform: uppercase;
+  }
   section {
     display: flex;
     flex-direction: column;

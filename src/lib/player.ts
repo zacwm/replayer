@@ -9,7 +9,7 @@ const TOLERANCE = 0.05; // resync when audio and video differ by more
  * Plays every audio track of a clip alongside a muted <video>.
  *
  * All tracks are scheduled on one audio clock, so they can't drift from each other.
- * The video element is the master: audio starts, stops and re-aligns to follow it.
+ * The audio follows the video element. It starts, stops and seeks when the video does.
  */
 export class TrackPlayer {
   private ctx = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });

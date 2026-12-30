@@ -34,7 +34,7 @@ fn run(mut c: Command) -> Result<Vec<u8>> {
 
 fn missing_tool(e: std::io::Error) -> anyhow::Error {
     if e.kind() == std::io::ErrorKind::NotFound {
-        anyhow!("ffmpeg was not found. Install it, or put ffmpeg.exe and ffprobe.exe next to Replayer.")
+        anyhow!("Replayer can't find ffmpeg. Install it and add it to your PATH, or put ffmpeg.exe and ffprobe.exe next to Replayer.")
     } else {
         e.into()
     }
@@ -100,7 +100,7 @@ fn modified(m: &std::fs::Metadata) -> u64 {
 
 /// Identifies one version of one file, for cache names.
 fn cache_key(path: &Path) -> Result<String> {
-    let meta = std::fs::metadata(path).with_context(|| format!("{} is gone", path.display()))?;
+    let meta = std::fs::metadata(path).with_context(|| format!("{} no longer exists", path.display()))?;
     let mut h = std::hash::DefaultHasher::new();
     (path, meta.len(), modified(&meta)).hash(&mut h);
     Ok(format!("{:016x}", h.finish()))
@@ -124,9 +124,9 @@ fn probe(path: &Path) -> Result<Probe> {
 
 fn parse_probe(v: &Value) -> Result<Probe> {
     let number = |v: &Value| v.as_str().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    let streams = v["streams"].as_array().context("not a video file")?;
+    let streams = v["streams"].as_array().context("This is not a video file")?;
     let of = |kind: &'static str| streams.iter().filter(move |s| s["codec_type"] == kind);
-    let video = of("video").next().context("this file has no video")?;
+    let video = of("video").next().context("This file has no video")?;
     let fps = video["avg_frame_rate"]
         .as_str()
         .and_then(|r| r.split_once('/'))
@@ -218,7 +218,7 @@ pub fn open(path: &Path, cache: &Path) -> Result<OpenClip> {
     let video = if native { path.to_path_buf() } else { dir.join("video.mp4") };
     let done = dir.join("done");
     if !done.exists() {
-        // Raw audio is big; keep only the clip being viewed.
+        // Raw audio takes about 11.5 MB a minute per track, so keep only the open clip.
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&dir)?;
         if !native || !p.tracks.is_empty() {
@@ -268,7 +268,7 @@ fn peaks(path: &Path, buckets: u64) -> Result<Vec<u8>> {
         buf.resize((n * FRAME_BYTES) as usize, 0);
         r.read_exact(&mut buf)?;
         let max = buf.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs()).max();
-        // Square root lifts quiet speech so it is visible next to loud games.
+        // The square root makes quiet speech visible next to loud games.
         out.push(((max.unwrap_or(0) as f32 / 32768.0).sqrt() * 255.0) as u8);
     }
     Ok(out)
@@ -277,7 +277,7 @@ fn peaks(path: &Path, buckets: u64) -> Result<Vec<u8>> {
 /// Raw 48 kHz stereo audio, `count` frames starting at frame `start`.
 pub fn pcm(cache: &Path, key: &str, track: usize, start: u64, count: u64) -> Result<Vec<u8>> {
     if !key.bytes().all(|b| b.is_ascii_hexdigit()) {
-        bail!("bad key");
+        bail!("The clip's audio key is not valid");
     }
     let mut f = std::fs::File::open(pcm_path(&cache.join("preview").join(key), track))?;
     f.seek(SeekFrom::Start(start * FRAME_BYTES))?;
@@ -347,7 +347,7 @@ fn audio_args(e: &Export) -> Vec<String> {
     a
 }
 
-/// Encoders to try for an exact cut, fastest first, with near-transparent settings.
+/// Encoders to try for an exact cut, fastest first, at a quality close to the original.
 fn video_encoders(codec: &str, bitrate: u64) -> Vec<Vec<String>> {
     let (family, software, nv, crf) = match codec {
         "hevc" => ("hevc", ["libx265", "-preset", "fast"], "24", "22"),
@@ -389,7 +389,7 @@ pub fn export(e: &Export, progress: impl Fn(f64), started: impl Fn(Option<Child>
     // Write beside the target, then rename, so a failed trim never leaves a broken clip.
     let tmp = e.output.with_extension(format!("part.{ext}"));
     let attempts = if e.lossless { vec![vec!["copy".to_string()]] } else { video_encoders(&p.codec, p.bitrate) };
-    let mut error = anyhow!("no encoder available");
+    let mut error = anyhow!("No video encoder is available");
     for video in attempts {
         let mut c = tool("ffmpeg");
         c.args(["-v", "error", "-nostats", "-progress", "pipe:1", "-y", "-ss", &format!("{start:.4}")]);

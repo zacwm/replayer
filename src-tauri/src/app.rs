@@ -375,7 +375,7 @@ fn show_window(handle: &AppHandle) {
 fn build_tray(handle: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(handle, "open", "Open Replayer", true, None::<&str>)?;
     let save_item = MenuItem::with_id(handle, "save", "Save replay", true, None::<&str>)?;
-    let toggle = MenuItem::with_id(handle, "toggle", "Pause / resume replay", true, None::<&str>)?;
+    let toggle = MenuItem::with_id(handle, "toggle", "Pause or resume replay", true, None::<&str>)?;
     let quit = MenuItem::with_id(handle, "quit", "Quit", true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(handle)?;
     let menu = Menu::with_items(handle, &[&open, &save_item, &toggle, &line, &quit])?;

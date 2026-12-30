@@ -25,9 +25,9 @@
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(settings.config));
   const memory = $derived((draft.bitrateKbps / 8) * 1000 * draft.bufferSecs + draft.tracks.length * 20000 * draft.bufferSecs);
   const names: Record<Codec, string> = {
-    h264: 'H.264 (plays everywhere)',
-    hevc: 'HEVC (smaller files)',
-    av1: 'AV1 (best quality for its size)',
+    h264: 'H.264, plays in most apps',
+    hevc: 'HEVC, better quality at the same file size',
+    av1: 'AV1, best quality at the same file size',
   };
   const screen = $derived(devices.monitors.find((m) => m.id === draft.monitor) ?? devices.monitors.find((m) => m.primary));
   const heights = $derived([2160, 1440, 1080, 720].filter((h) => h < (screen?.height ?? 0) || h === draft.height));
@@ -94,14 +94,14 @@
           <button onclick={browse}>Browse</button>
         </div>
       </div>
-      <label class="check"><input type="checkbox" bind:checked={draft.clearAfterSave} /> Start fresh after each save, so clips don't overlap</label>
+      <label class="check"><input type="checkbox" bind:checked={draft.clearAfterSave} /> Clear the replay after each save, so clips don't overlap</label>
       <label class="check"><input type="checkbox" bind:checked={draft.playSound} /> Play a sound when a clip is saved</label>
       <label class="check"><input type="checkbox" bind:checked={autostart} onchange={toggleAutostart} /> Start with Windows, in the tray</label>
     </section>
 
     <section>
       <h2>Audio tracks</h2>
-      <p class="dim">Each track is saved separately in the clip, so you can balance or drop it later.</p>
+      <p class="dim">Clips keep these tracks separate, so you can change the volume of one or leave it out when you trim.</p>
       {#each draft.tracks as _, i}
         <TrackEditor
           bind:track={draft.tracks[i]}
@@ -160,14 +160,14 @@
         </div>
       </label>
       <label class="check"><input type="checkbox" bind:checked={draft.showCursor} /> Show the mouse cursor</label>
-      <p class="dim">A full {clock(draft.bufferSecs)} replay uses about {bytes(memory)} of memory, and the same on disk.</p>
+      <p class="dim">A full {clock(draft.bufferSecs)} replay uses about {bytes(memory)} of memory. The saved clip is about the same size.</p>
     </section>
 
     <section>
       <h2>Folders</h2>
       <label class="check"><input type="checkbox" bind:checked={draft.sortByGame} /> Sort clips into folders by game</label>
       {#if draft.sortByGame}
-        <p class="dim">Folders are named after the fullscreen window. Rules tidy up messy titles, or send an app's clips to Desktop.</p>
+        <p class="dim">Replayer names each folder after the fullscreen window. Add a rule to use a different name.</p>
         {#each draft.folderRules as rule, i}
           <div class="rule">
             <span class="dim">Title contains</span>
@@ -208,7 +208,7 @@
   </div>
   {#if dirty}
     <footer>
-      <span class="dim">Changing audio sources or video settings restarts the replay.</span>
+      <span class="dim">If you changed audio sources or video settings, saving clears the current replay.</span>
       <button class="quiet" onclick={discard}>Discard</button>
       <button class="primary" onclick={save} disabled={saving}>Save changes</button>
     </footer>

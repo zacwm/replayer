@@ -30,7 +30,7 @@ pub enum Source {
     Input {
         #[serde(default)]
         device: Option<String>,
-        /// Mix both channels to the centre (interfaces often put a mic on one side).
+        /// Mix both channels to the center. Audio interfaces often put a mic on one side.
         #[serde(default)]
         mono: bool,
     },
@@ -155,7 +155,7 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Clamp values that would otherwise make capture fail or eat all memory.
+    /// Clamp values that would otherwise make capture fail or use all the memory.
     pub fn sanitized(mut self) -> Self {
         self.buffer_secs = self.buffer_secs.clamp(10, 1800);
         self.fps = self.fps.clamp(24, 240);

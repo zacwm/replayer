@@ -1,5 +1,5 @@
 //! Picks the folder a clip belongs in, following the Better Replays script:
-//! the title of the fullscreen window, tidied by the user's rules, else "Desktop".
+//! the title of the fullscreen window, renamed by the user's rules, else "Desktop".
 
 use crate::config::FolderRule;
 use crate::winutil::from_wide;

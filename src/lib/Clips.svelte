@@ -168,7 +168,7 @@
     {:else if clips.length === 0}
       <div class="empty">
         <h2>No clips yet</h2>
-        <p class="dim">Press {hotkey || 'your shortcut'} when something worth keeping happens.</p>
+        <p class="dim">Press {hotkey || 'your shortcut'} to save one.</p>
       </div>
     {:else if shown.length === 0}
       <p class="empty dim">No clips match "{search}".</p>

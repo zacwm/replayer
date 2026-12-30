@@ -1,10 +1,14 @@
 # Replayer
 
-Replayer is an instant replay app for Windows. It keeps the last few minutes of your screen in memory and saves them as a clip when you press a shortcut.
+Replayer is an instant replay app for Windows. It keeps the last 2 minutes of your screen and audio in memory, and saves them as a clip when you press a shortcut. You can set the length to anything from 15 seconds to 20 minutes.
 
-Each clip has separate audio tracks. The defaults are desktop audio without Discord, Discord, and your microphone. You can change them in Settings.
+Each clip has separate audio tracks. You can change them in Settings. The defaults are:
 
-The Clips page plays, trims and deletes your clips.
+- Desktop audio, without Discord
+- Discord
+- Your microphone
+
+You can play, trim and delete your clips on the Clips page.
 
 ## Install
 
@@ -32,7 +36,7 @@ npm install
 npm run tauri build
 ```
 
-The app is written to `src-tauri/target/release/replayer.exe`, and the installer to `src-tauri/target/release/bundle/nsis`.
+The build writes the app to `src-tauri/target/release/replayer.exe` and the installer to `src-tauri/target/release/bundle/nsis`.
 
 ## Credits
 

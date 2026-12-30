@@ -98,7 +98,7 @@ impl ReplayBuffer {
         (secs, b.bytes)
     }
 
-    /// Packets are reference counted, so this is cheap even for a long buffer.
+    /// Packets are reference counted, so this copies no video or audio data.
     /// Frames after `until` are left out.
     pub fn snapshot(&self, until: i64) -> Option<Snapshot> {
         let b = self.0.lock();

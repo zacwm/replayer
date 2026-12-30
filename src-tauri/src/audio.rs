@@ -235,7 +235,7 @@ fn run_stream(stream: &Stream, mixer: &TrackMixer, stop: &AtomicBool) -> Result<
     Ok(())
 }
 
-// ---------------------------------------------------------------- keeping streams matched to reality
+// ---------------------------------------------------------------- matching streams to running programs
 
 struct Running {
     stop: Arc<AtomicBool>,
@@ -282,7 +282,7 @@ fn supervise(tracks: Vec<(Vec<Source>, Arc<TrackMixer>)>, stop: Arc<AtomicBool>)
         running.retain(|_, r| !r.thread.is_finished());
         for (t, (sources, mixer)) in tracks.iter().enumerate() {
             for (s, source) in sources.iter().enumerate() {
-                // On error (say, no microphone plugged in) just look again next time.
+                // If this fails, for example with no microphone plugged in, try again next time.
                 let wanted = wanted(source, &ps).unwrap_or_default();
                 for (key, r) in &running {
                     if key.0 == t && key.1 == s && !wanted.contains(&key.2) {

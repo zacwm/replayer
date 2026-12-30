@@ -1,4 +1,4 @@
-//! Hardware video encoding through Media Foundation (NVENC, AMF and Quick Sync alike).
+//! Hardware video encoding through Media Foundation, which covers NVENC, AMF and Quick Sync.
 
 use crate::audio::sample_bytes;
 use crate::bitstream;
