@@ -77,10 +77,14 @@
 <div class="shell" inert={settings?.firstRun}>
   <nav>
     <div class="brand">
-      <svg viewBox="0 0 512 512" width="26" height="26" aria-hidden="true">
-        <path d="M256 108a148 148 0 1 1-137 92" fill="none" stroke="var(--accent)" stroke-width="44" stroke-linecap="round" />
-        <path d="M92 118l14 104 98-38z" fill="var(--accent)" />
-        <path d="M222 192v128l106-64z" fill="currentColor" />
+      <svg viewBox="58 58 396 396" width="26" height="26" aria-hidden="true">
+        <path d="M282.4 106.3A152 152 0 0 1 372.4 158.3" fill="none" stroke="var(--accent)" stroke-width="84" opacity="0.24" />
+        <path d="M398.8 204A152 152 0 0 1 398.8 308" fill="none" stroke="var(--accent)" stroke-width="84" opacity="0.32" />
+        <path d="M372.4 353.7A152 152 0 0 1 282.4 405.7" fill="none" stroke="var(--accent)" stroke-width="84" opacity="0.45" />
+        <path d="M229.6 405.7A152 152 0 0 1 139.6 353.7" fill="none" stroke="var(--accent)" stroke-width="84" opacity="0.61" />
+        <path d="M113.2 308A152 152 0 0 1 113.2 204" fill="none" stroke="var(--accent)" stroke-width="84" opacity="0.8" />
+        <path d="M139.6 158.3A152 152 0 0 1 229.6 106.3" fill="none" stroke="var(--accent)" stroke-width="84" opacity="1" />
+        <circle cx="256" cy="256" r="64" fill="currentColor" />
       </svg>
       Replayer
     </div>
