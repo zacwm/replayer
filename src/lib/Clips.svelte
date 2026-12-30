@@ -1,0 +1,323 @@
+<script lang="ts">
+  import { api, bytes, totalSize, type Clip } from './api';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { removeClips } from './remove';
+  import Thumb from './Thumb.svelte';
+
+  let {
+    active: visible,
+    clips,
+    hotkey,
+    notify,
+    onopen,
+    onchange,
+  }: {
+    /** False while a clip or the settings cover the list. */
+    active: boolean;
+    clips: Clip[] | null;
+    hotkey: string;
+    notify: (text: string, bad?: boolean) => void;
+    onopen: (clip: Clip) => void;
+    onchange: () => void;
+  } = $props();
+
+  let folder = $state<string | null>(null);
+  let search = $state('');
+
+  const folders = $derived.by(() => {
+    const count = new Map<string, number>();
+    for (const c of clips ?? []) count.set(c.folder, (count.get(c.folder) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1]);
+  });
+  // A folder's last clip may be deleted while it is selected.
+  const active = $derived(folders.some(([f]) => f === folder) ? folder : null);
+  const shown = $derived(
+    (clips ?? []).filter(
+      (c) =>
+        (active === null || c.folder === active) &&
+        `${c.folder} ${c.name}`.toLowerCase().includes(search.trim().toLowerCase()),
+    ),
+  );
+  const selected = new SvelteSet<string>();
+  // Only what is on screen counts, so a filter can't hide clips about to be deleted.
+  const chosen = $derived(shown.filter((c) => selected.has(c.path)));
+  const selecting = $derived(chosen.length > 0);
+  let last: string | null = null;
+  let deleting = false;
+
+  function pick(clip: Clip, range: boolean) {
+    const from = shown.findIndex((c) => c.path === last);
+    const to = shown.indexOf(clip);
+    if (range && from >= 0) {
+      for (const c of shown.slice(Math.min(from, to), Math.max(from, to) + 1)) selected.add(c.path);
+    } else if (!selected.delete(clip.path)) {
+      selected.add(clip.path);
+    }
+    last = clip.path;
+  }
+
+  function click(e: MouseEvent, clip: Clip) {
+    if (selecting || e.ctrlKey || e.shiftKey) pick(clip, e.shiftKey);
+    else onopen(clip);
+  }
+
+  function key(e: KeyboardEvent) {
+    if (!visible || (e.target as HTMLElement).matches('input[type=search]')) return;
+    if (e.key === 'Escape') selected.clear();
+    else if (e.key === 'Delete' && selecting) void remove(chosen);
+    else if (e.ctrlKey && e.key.toLowerCase() === 'a') shown.forEach((c) => selected.add(c.path));
+    else return;
+    e.preventDefault();
+  }
+
+  const days = $derived.by(() => {
+    const out: { label: string; clips: Clip[] }[] = [];
+    for (const c of shown) {
+      const label = day(c.modified);
+      if (out.at(-1)?.label !== label) out.push({ label, clips: [] });
+      out.at(-1)!.clips.push(c);
+    }
+    return out;
+  });
+
+  function day(ms: number) {
+    const d = new Date(ms);
+    const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const ago = Math.round((start(new Date()) - start(d)) / 864e5);
+    if (ago === 0) return 'Today';
+    if (ago === 1) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+  const time = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+  async function remove(targets: Clip[]) {
+    if (deleting) return;
+    deleting = true;
+    try {
+      if (!(await removeClips(targets))) return;
+      targets.forEach((c) => selected.delete(c.path));
+      notify(targets.length === 1 ? 'Clip moved to the Recycle Bin' : `${targets.length} clips moved to the Recycle Bin`);
+      onchange();
+    } catch (e) {
+      notify(String(e), true);
+      onchange(); // some may have gone
+    } finally {
+      deleting = false;
+    }
+  }
+</script>
+
+<svelte:window onkeydown={key} />
+
+<div class="page">
+  <header>
+    {#if selecting}
+      <h1 class="num">{chosen.length} selected</h1>
+      <span class="dim num">{totalSize(chosen)} of {totalSize(shown)}</span>
+      <span class="gap"></span>
+      <button class="quiet" onclick={() => shown.forEach((c) => selected.add(c.path))} disabled={chosen.length === shown.length}>
+        Select all {shown.length}
+      </button>
+      <button class="quiet" onclick={() => selected.clear()}>Cancel</button>
+      <button class="danger" onclick={() => remove(chosen)}>Delete {chosen.length}</button>
+    {:else}
+      <h1>Clips</h1>
+      {#if shown.length}
+        <span class="dim num">{shown.length} {shown.length === 1 ? 'clip' : 'clips'} · {totalSize(shown)}</span>
+      {/if}
+      <span class="gap"></span>
+      <input type="search" placeholder="Search clips" aria-label="Search clips" bind:value={search} />
+    {/if}
+  </header>
+  {#if folders.length > 1}
+    <div class="chips">
+      <button class={{ on: active === null }} onclick={() => (folder = null)}>All <span>{clips?.length}</span></button>
+      {#each folders as [name, count]}
+        <button class={{ on: active === name }} onclick={() => (folder = name)}>
+          {name || 'Unsorted'} <span>{count}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+  <div class="scroll">
+    {#if clips === null}
+      <p class="empty dim">Loading clips…</p>
+    {:else if clips.length === 0}
+      <div class="empty">
+        <h2>No clips yet</h2>
+        <p class="dim">Press {hotkey || 'your shortcut'} when something worth keeping happens.</p>
+      </div>
+    {:else if shown.length === 0}
+      <p class="empty dim">No clips match "{search}".</p>
+    {/if}
+    {#each days as d (d.label)}
+      <h2>{d.label}</h2>
+      <div class="grid">
+        {#each d.clips as clip (clip.path)}
+          <article class={{ on: selected.has(clip.path), selecting }}>
+            <button class="open" onclick={(e) => click(e, clip)} aria-label="{selecting ? 'Select' : 'Open'} {clip.name}">
+              <Thumb {clip} />
+            </button>
+            <label class="pick" title="Select (Shift-click for a range)">
+              <input
+                type="checkbox"
+                checked={selected.has(clip.path)}
+                aria-label="Select {clip.name}"
+                onclick={(e) => {
+                  e.preventDefault();
+                  // Let the browser finish its own click handling before we set the box.
+                  const range = e.shiftKey;
+                  setTimeout(() => pick(clip, range));
+                }}
+              />
+            </label>
+            <div class="row">
+              <div class="about">
+                <strong title={clip.name}>{clip.folder || clip.name}</strong>
+                <span class="dim num">{time(clip.modified)} · {bytes(clip.size)}</span>
+              </div>
+              <div class="actions">
+                <button class="quiet" onclick={() => api.reveal(clip.path)}>Show file</button>
+                <button class="quiet" onclick={() => remove([clip])}>Delete</button>
+              </div>
+            </div>
+          </article>
+        {/each}
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 68px;
+    padding: 20px 24px 14px;
+  }
+  header input {
+    width: 240px;
+  }
+  .gap {
+    flex: 1;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 24px 12px;
+    max-height: 92px;
+    overflow: auto;
+  }
+  .chips button {
+    min-height: 28px;
+    padding: 0 12px;
+    border-radius: 14px;
+    font-size: 13px;
+  }
+  .chips span {
+    color: var(--dim);
+  }
+  .chips .on {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
+  }
+  .chips .on span {
+    color: #555b68;
+  }
+  .scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 24px 24px;
+  }
+  .scroll > h2 {
+    margin: 14px 0 10px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    gap: 18px 16px;
+  }
+  article {
+    position: relative;
+    content-visibility: auto;
+    contain-intrinsic-size: 236px 190px;
+  }
+  .open {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .on .open {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+  }
+  .pick {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 9px;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .pick input {
+    display: block;
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+  }
+  article:hover .pick,
+  .selecting .pick,
+  .pick:focus-within {
+    opacity: 1;
+  }
+  .selecting .actions {
+    display: none;
+  }
+  .row {
+    position: relative;
+    padding: 8px 2px 0;
+  }
+  .about {
+    display: grid;
+  }
+  .about strong {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .about span {
+    font-size: 12px;
+  }
+  .actions {
+    position: absolute;
+    right: 0;
+    bottom: -2px;
+    display: flex;
+    background: var(--bg);
+    opacity: 0;
+  }
+  .actions button {
+    min-height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  article:hover .actions,
+  .actions:focus-within {
+    opacity: 1;
+  }
+  .empty {
+    padding: 80px 0;
+    text-align: center;
+  }
+</style>

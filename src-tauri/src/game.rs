@@ -1,0 +1,82 @@
+//! Picks the folder a clip belongs in, following the Better Replays script:
+//! the title of the fullscreen window, tidied by the user's rules, else "Desktop".
+
+use crate::config::FolderRule;
+use crate::winutil::from_wide;
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub const DESKTOP: &str = "Desktop";
+
+/// Title of the window in front, if it is fullscreen or borderless.
+pub fn current_title() -> Option<String> {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.0.is_null() || !is_fullscreen(hwnd) {
+            return None;
+        }
+        // The desktop itself also covers the whole screen.
+        let mut class = [0u16; 64];
+        GetClassNameW(hwnd, &mut class);
+        if matches!(from_wide(&class).as_str(), "Progman" | "WorkerW" | "XamlExplorerHostIslandWindow") {
+            return None;
+        }
+        let mut buf = [0u16; 256];
+        let n = GetWindowTextW(hwnd, &mut buf);
+        (n > 0).then(|| from_wide(&buf))
+    }
+}
+
+unsafe fn is_fullscreen(hwnd: HWND) -> bool {
+    let mut w = RECT::default();
+    if GetWindowRect(hwnd, &mut w).is_err() {
+        return false;
+    }
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mut info).as_bool() {
+        return false;
+    }
+    let m = info.rcMonitor;
+    ((w.right - w.left) - (m.right - m.left)).abs() <= 3 && ((w.bottom - w.top) - (m.bottom - m.top)).abs() <= 3
+}
+
+pub fn folder_for(title: Option<&str>, rules: &[FolderRule]) -> String {
+    let Some(title) = title else { return DESKTOP.into() };
+    let lower = title.to_lowercase();
+    let name = rules
+        .iter()
+        .find(|r| !r.contains.is_empty() && lower.contains(&r.contains.to_lowercase()))
+        .map_or(title, |r| &r.folder);
+    let clean: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !r#"<>:"/\|?*™®©"#.contains(*c))
+        .take(80)
+        .collect();
+    // Windows drops trailing dots and spaces, and forbids old device names.
+    let clean = clean.trim().trim_end_matches(['.', ' ']);
+    let device = ["CON", "PRN", "AUX", "NUL"].iter().any(|d| d.eq_ignore_ascii_case(clean));
+    if clean.is_empty() || device {
+        DESKTOP.into()
+    } else {
+        clean.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders() {
+        let rules = crate::config::Config::default().folder_rules;
+        let f = |t| folder_for(Some(t), &rules);
+        assert_eq!(folder_for(None, &rules), "Desktop");
+        assert_eq!(f("Minecraft 1.21.10"), "Minecraft");
+        assert_eq!(f("Inbox - Google Chrome"), "Desktop");
+        assert_eq!(f("Baldur's Gate™ 3: Act 1"), "Baldur's Gate 3 Act 1");
+        assert_eq!(f("..\\..\\evil"), "....evil");
+        assert_eq!(f("..."), "Desktop");
+        assert_eq!(f("nul"), "Desktop");
+    }
+}

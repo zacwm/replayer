@@ -1,0 +1,148 @@
+:root {
+  --bg: #101115;
+  --panel: #17191f;
+  --raised: #1f222a;
+  --hover: #282c36;
+  --line: #2a2e38;
+  --text: #eceef2;
+  --dim: #979daa;
+  --accent: #ff5a4f;
+  --accent-ink: #240502;
+  --good: #46c98b;
+  --warn: #f2b84b;
+  --t0: #ff8a5c;
+  --t1: #7c9cff;
+  --t2: #4fcf9f;
+  --t3: #e7bd4f;
+  --t4: #d07cf0;
+  --t5: #5cc8ea;
+  --t6: #f07ca4;
+  --t7: #a9c25d;
+  color-scheme: dark;
+  font: 14px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  user-select: none;
+  overflow: hidden;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover:not(:disabled) {
+  background: var(--hover);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) {
+  background: #ff7268;
+}
+button.quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--dim);
+}
+button.quiet:hover:not(:disabled) {
+  background: var(--raised);
+  color: var(--text);
+}
+button.danger {
+  color: #ff938b;
+}
+button.danger:hover:not(:disabled) {
+  background: #3a1c1c;
+  border-color: #6b2c29;
+}
+button.icon {
+  width: 34px;
+  padding: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input[type='text'],
+input[type='search'],
+input[type='number'],
+select {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  min-width: 0;
+}
+input[type='range'],
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.dim {
+  color: var(--dim);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.error {
+  color: #ff938b;
+}
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 5px;
+  border: 2px solid var(--bg);
+}

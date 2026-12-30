@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "What the app window may do",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "dialog:allow-message"]
+}

@@ -1,0 +1,167 @@
+<script lang="ts">
+  import { listen } from '@tauri-apps/api/event';
+  import { onMount } from 'svelte';
+  import { api, type Clip, type Settings } from './lib/api';
+  import Clips from './lib/Clips.svelte';
+  import Editor from './lib/Editor.svelte';
+  import Recorder from './lib/Recorder.svelte';
+  import SettingsPage from './lib/Settings.svelte';
+
+  let page = $state<'clips' | 'settings'>('clips');
+  let clips = $state<Clip[] | null>(null);
+  let open = $state<Clip | null>(null);
+  let settings = $state<Settings | null>(null);
+  let toast = $state<{ text: string; bad: boolean } | null>(null);
+  let timer = 0;
+  const listShown = $derived(!open && page === 'clips');
+
+  function notify(text: string, bad = false) {
+    toast = { text, bad };
+    clearTimeout(timer);
+    timer = window.setTimeout(() => (toast = null), bad ? 8000 : 4000);
+  }
+
+  async function refresh() {
+    try {
+      clips = await api.clips();
+    } catch (e) {
+      notify(String(e), true);
+    }
+  }
+  const loadSettings = async () => (settings = await api.settings());
+
+  onMount(() => {
+    void refresh();
+    void loadSettings();
+    const stop = [
+      listen('clip-saved', () => {
+        notify('Clip saved');
+        void refresh();
+      }),
+      listen<string>('save-failed', (e) => notify(e.payload, true)),
+    ];
+    // Pick up clips that were moved or deleted in Explorer.
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      stop.forEach((s) => s.then((f) => f()));
+    };
+  });
+
+  function go(to: typeof page) {
+    open = null;
+    page = to;
+  }
+</script>
+
+<div class="shell">
+  <nav>
+    <div class="brand">
+      <svg viewBox="0 0 512 512" width="26" height="26" aria-hidden="true">
+        <path d="M256 108a148 148 0 1 1-137 92" fill="none" stroke="var(--accent)" stroke-width="44" stroke-linecap="round" />
+        <path d="M92 118l14 104 98-38z" fill="var(--accent)" />
+        <path d="M222 192v128l106-64z" fill="currentColor" />
+      </svg>
+      Replayer
+    </div>
+    <button class={['quiet tab', { on: page === 'clips' }]} onclick={() => go('clips')}>Clips</button>
+    <button class={['quiet tab', { on: page === 'settings' }]} onclick={() => go('settings')}>Settings</button>
+    <div class="fill"></div>
+    {#if settings}
+      <Recorder {settings} />
+    {/if}
+  </nav>
+  <main>
+    <!-- Hidden rather than removed, so it keeps its scroll position, filter and search. -->
+    <div class={['layer', { hidden: !listShown }]} inert={!listShown}>
+      <Clips active={listShown} {clips} hotkey={settings?.hotkeyLabel ?? ''} {notify} onopen={(c) => (open = c)} onchange={refresh} />
+    </div>
+    {#if open}
+      <div class="layer">
+        {#key open.path}
+          <Editor clip={open} {notify} onclose={() => (open = null)} onsaved={refresh} />
+        {/key}
+      </div>
+    {:else if page === 'settings' && settings}
+      <div class="layer">
+        <SettingsPage
+          {settings}
+          {notify}
+          onsaved={async () => {
+            await loadSettings();
+            await refresh();
+          }}
+        />
+      </div>
+    {/if}
+  </main>
+  {#if toast}
+    <div class={['toast', { bad: toast.bad }]} role="status">{toast.text}</div>
+  {/if}
+</div>
+
+<style>
+  .shell {
+    display: grid;
+    grid-template-columns: 224px 1fr;
+    height: 100%;
+  }
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 12px 12px;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    min-height: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 8px 16px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .tab {
+    justify-content: flex-start;
+  }
+  .tab.on {
+    background: var(--raised);
+    color: var(--text);
+  }
+  .fill {
+    flex: 1;
+  }
+  main {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .layer {
+    position: absolute;
+    inset: 0;
+  }
+  /* Not display: none, which would throw the scroll position away. */
+  .hidden {
+    visibility: hidden;
+  }
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    max-width: 420px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--good);
+    background: var(--raised);
+    box-shadow: 0 10px 30px #0008;
+    user-select: text;
+    z-index: 10;
+  }
+  .toast.bad {
+    border-left-color: var(--accent);
+  }
+</style>
