@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, bytes, totalSize, type Clip } from './api';
   import { SvelteSet } from 'svelte/reactivity';
+  import { showMenu } from './menu.svelte';
   import { removeClips } from './remove';
   import Thumb from './Thumb.svelte';
 
@@ -59,6 +60,28 @@
   function click(e: MouseEvent, clip: Clip) {
     if (selecting || e.ctrlKey || e.shiftKey) pick(clip, e.shiftKey);
     else onopen(clip);
+  }
+
+  function reveal(clip: Clip) {
+    api.reveal(clip.path).catch((e) => notify(String(e), true));
+  }
+
+  function context(e: MouseEvent, clip: Clip) {
+    const on = selected.has(clip.path);
+    // On a selected clip, delete the whole selection. On any other, just that clip.
+    const targets = on ? chosen : [clip];
+    showMenu(e, [
+      { label: 'Open', run: () => onopen(clip) },
+      { label: on ? 'Deselect' : 'Select', run: () => pick(clip, false) },
+      { label: 'Show file', run: () => reveal(clip) },
+      {
+        label: targets.length > 1 ? `Delete ${targets.length} clips` : 'Delete',
+        key: on ? 'Del' : undefined,
+        danger: true,
+        line: true,
+        run: () => remove(targets),
+      },
+    ]);
   }
 
   function key(e: KeyboardEvent) {
@@ -154,7 +177,7 @@
       <h2>{d.label}</h2>
       <div class="grid">
         {#each d.clips as clip (clip.path)}
-          <article class={{ on: selected.has(clip.path), selecting }}>
+          <article class={{ on: selected.has(clip.path), selecting }} oncontextmenu={(e) => context(e, clip)}>
             <button class="open" onclick={(e) => click(e, clip)} aria-label="{selecting ? 'Select' : 'Open'} {clip.name}">
               <Thumb {clip} />
             </button>
@@ -177,7 +200,7 @@
                 <span class="dim num">{time(clip.modified)} · {bytes(clip.size)}</span>
               </div>
               <div class="actions">
-                <button class="quiet" onclick={() => api.reveal(clip.path)}>Show file</button>
+                <button class="quiet" onclick={() => reveal(clip)}>Show file</button>
                 <button class="quiet" onclick={() => remove([clip])}>Delete</button>
               </div>
             </div>

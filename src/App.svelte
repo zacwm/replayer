@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { api, type Clip, type Settings } from './lib/api';
   import Clips from './lib/Clips.svelte';
+  import ContextMenu from './lib/ContextMenu.svelte';
   import Editor from './lib/Editor.svelte';
   import Recorder from './lib/Recorder.svelte';
   import SettingsPage from './lib/Settings.svelte';
@@ -58,6 +59,10 @@
     page = to;
   }
 </script>
+
+<!-- Never show the browser's own right-click menu. -->
+<svelte:window oncontextmenu={(e) => e.preventDefault()} />
+<ContextMenu />
 
 {#if settings?.firstRun}
   <Setup
