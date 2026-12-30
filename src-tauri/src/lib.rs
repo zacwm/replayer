@@ -12,5 +12,6 @@ pub mod mixer;
 pub mod monitor;
 pub mod mp4;
 pub mod process;
+pub mod update;
 pub mod video;
 pub mod winutil;

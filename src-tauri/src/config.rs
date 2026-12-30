@@ -85,6 +85,7 @@ pub struct Config {
     pub folder_rules: Vec<FolderRule>,
     pub clear_after_save: bool,
     pub play_sound: bool,
+    pub check_for_updates: bool,
 }
 
 impl Default for Config {
@@ -148,6 +149,7 @@ impl Default for Config {
             ],
             clear_after_save: true,
             play_sound: true,
+            check_for_updates: true,
         }
     }
 }

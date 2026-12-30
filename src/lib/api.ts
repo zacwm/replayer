@@ -35,6 +35,7 @@ export interface Config {
   folderRules: { contains: string; folder: string }[];
   clearAfterSave: boolean;
   playSound: boolean;
+  checkForUpdates: boolean;
 }
 
 export interface Settings {
@@ -91,6 +92,11 @@ export interface ExportJob {
   lossless: boolean;
 }
 
+export interface UpdateState {
+  current: string;
+  release: { version: string; notes: string; size: number } | null;
+}
+
 export const api = {
   status: () => invoke<Status>('status'),
   settings: () => invoke<Settings>('get_settings'),
@@ -108,6 +114,9 @@ export const api = {
   export: (job: ExportJob) => invoke<void>('export_clip', { job }),
   cancelExport: () => invoke<void>('cancel_export'),
   delete: (paths: string[]) => invoke<void>('delete_clips', { paths }),
+  updateState: () => invoke<UpdateState>('update_state'),
+  checkUpdate: () => invoke<void>('check_update'),
+  installUpdate: () => invoke<void>('install_update'),
   reveal: (path: string) => invoke<void>('reveal_clip', { path }),
 };
 

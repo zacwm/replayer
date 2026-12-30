@@ -1,6 +1,7 @@
 //! The clip library: listing, thumbnails, preparing playback, and trimming.
 //! Uses ffmpeg for everything here; recording itself doesn't need it.
 
+use crate::winutil::CREATE_NO_WINDOW;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::UNIX_EPOCH;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const VIDEO_EXTENSIONS: [&str; 5] = ["mp4", "mkv", "mov", "webm", "m4v"];
 /// 16-bit stereo.
 const FRAME_BYTES: u64 = 4;

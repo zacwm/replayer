@@ -6,6 +6,8 @@
   import Editor from './lib/Editor.svelte';
   import Recorder from './lib/Recorder.svelte';
   import SettingsPage from './lib/Settings.svelte';
+  import UpdateNotice from './lib/UpdateNotice.svelte';
+  import { watchUpdates } from './lib/updates.svelte';
 
   let page = $state<'clips' | 'settings'>('clips');
   let clips = $state<Clip[] | null>(null);
@@ -33,6 +35,7 @@
   onMount(() => {
     void refresh();
     void loadSettings();
+    const stopUpdates = watchUpdates();
     const stop = [
       listen('clip-saved', () => {
         notify('Clip saved');
@@ -43,6 +46,7 @@
     // Pick up clips that were moved or deleted in Explorer.
     window.addEventListener('focus', refresh);
     return () => {
+      stopUpdates();
       window.removeEventListener('focus', refresh);
       stop.forEach((s) => s.then((f) => f()));
     };
@@ -67,6 +71,7 @@
     <button class={['quiet tab', { on: page === 'clips' }]} onclick={() => go('clips')}>Clips</button>
     <button class={['quiet tab', { on: page === 'settings' }]} onclick={() => go('settings')}>Settings</button>
     <div class="fill"></div>
+    <UpdateNotice />
     {#if settings}
       <Recorder {settings} />
     {/if}

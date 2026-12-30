@@ -5,6 +5,9 @@ use windows::core::PWSTR;
 use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_MULTITHREADED};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 
+/// Stops helper programs from flashing a console window.
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Marks a COM object as safe to hand to another thread. Only wrap objects whose
 /// documentation says they are free-threaded (or that we protect ourselves).
 pub struct Shared<T>(pub T);

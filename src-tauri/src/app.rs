@@ -3,7 +3,7 @@
 use crate::config::{Codec, Config, Hotkey};
 use crate::engine::{Engine, Status};
 use crate::hotkey::{self, Hotkeys};
-use crate::{audio, clips, monitor, video};
+use crate::{audio, clips, monitor, update, video};
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -22,6 +22,8 @@ struct App {
     cache: PathBuf,
     saving: AtomicBool,
     export: Mutex<Option<Child>>,
+    update: Mutex<Option<update::Release>>,
+    updating: AtomicBool,
 }
 
 type Reply<T> = Result<T, String>;
@@ -197,6 +199,76 @@ fn reveal_clip(path: PathBuf) -> Reply<()> {
     clips::reveal(&path).map_err(text)
 }
 
+// ---------------------------------------------------------------- updates
+
+#[derive(Serialize)]
+struct UpdateState {
+    current: &'static str,
+    release: Option<update::Release>,
+}
+
+#[tauri::command]
+fn update_state(app: State<App>) -> UpdateState {
+    UpdateState { current: update::CURRENT, release: app.update.lock().clone() }
+}
+
+fn look_for_update(handle: &AppHandle) -> anyhow::Result<()> {
+    let found = update::check()?;
+    *handle.state::<App>().update.lock() = found;
+    let _ = handle.emit("update-checked", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn check_update(handle: AppHandle) -> Reply<()> {
+    blocking(move || look_for_update(&handle)).await
+}
+
+/// Download the update, then restart into it. Only ever runs when the user asks.
+#[tauri::command]
+async fn install_update(handle: AppHandle) -> Reply<()> {
+    blocking(move || {
+        let app = handle.state::<App>();
+        let release = app.update.lock().clone().ok_or_else(|| anyhow::anyhow!("There is no update to install"))?;
+        if app.updating.swap(true, Ordering::SeqCst) {
+            anyhow::bail!("The update is already being installed");
+        }
+        let result = update::download(&release, |p| {
+            let _ = handle.emit("update-progress", p);
+        })
+        .and_then(|new| {
+            // Don't cut off a clip or a trim that is being written.
+            while app.saving.load(Ordering::SeqCst) || app.export.lock().is_some() {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            update::swap_and_start(&new)
+        });
+        app.updating.store(false, Ordering::SeqCst);
+        result?;
+        handle.exit(0);
+        Ok(())
+    })
+    .await
+}
+
+/// Look shortly after start-up and then every six hours.
+fn watch_for_updates(handle: AppHandle) {
+    if cfg!(debug_assertions) {
+        return; // updating would replace a developer's own build
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(10));
+        loop {
+            if handle.state::<App>().engine.config().check_for_updates {
+                if let Err(e) = look_for_update(&handle) {
+                    eprintln!("update check: {e:#}");
+                }
+            }
+            std::thread::sleep(Duration::from_secs(6 * 3600));
+        }
+    });
+}
+
 // ---------------------------------------------------------------- saving
 
 fn save(handle: &AppHandle) {
@@ -322,6 +394,7 @@ fn load_config(path: &std::path::Path) -> Config {
 }
 
 pub fn run() {
+    update::finish();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|h, _, _| show_window(h)))
         .plugin(tauri_plugin_dialog::init())
@@ -342,7 +415,10 @@ pub fn run() {
             export_clip,
             cancel_export,
             delete_clips,
-            reveal_clip
+            reveal_clip,
+            update_state,
+            check_update,
+            install_update
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -357,9 +433,12 @@ pub fn run() {
                 cache: dir("LOCALAPPDATA").join("cache"),
                 saving: AtomicBool::new(false),
                 export: Mutex::new(None),
+                update: Mutex::new(None),
+                updating: AtomicBool::new(false),
             });
             allow_files(&handle, &config);
             build_tray(&handle)?;
+            watch_for_updates(handle.clone());
             if !std::env::args().any(|a| a == "--minimized") {
                 show_window(&handle);
             }

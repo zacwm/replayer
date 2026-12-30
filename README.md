@@ -8,12 +8,18 @@ The Clips page plays, trims and deletes your clips.
 
 ## Install
 
-1. Download `replayer.exe` from the latest release and run it.
+1. Download the file ending in `-setup.exe` from the latest release and run it. It installs Replayer for your Windows account and does not need admin rights.
 2. Install [ffmpeg](https://ffmpeg.org/download.html) and add it to your PATH. Replayer uses it for thumbnails, playback and trimming.
+
+To use Replayer without installing it, download `replayer.exe` instead.
 
 You need a graphics card that can encode H.264, HEVC or AV1. The default shortcut is Alt+F10.
 
 Closing the window leaves Replayer recording in the tray. To stop it, right-click the tray icon and choose Quit.
+
+## Updates
+
+Replayer checks this repo for a new release when it starts and every 6 hours. It installs an update only when you click Update. You can turn the check off in Settings.
 
 ## Build
 
@@ -21,10 +27,10 @@ Install Rust, Node.js, the Visual Studio C++ tools and the Windows SDK. Then run
 
 ```powershell
 npm install
-npm run tauri build -- --no-bundle
+npm run tauri build
 ```
 
-The app is written to `src-tauri/target/release/replayer.exe`.
+The app is written to `src-tauri/target/release/replayer.exe`, and the installer to `src-tauri/target/release/bundle/nsis`.
 
 ## Credits
 
