@@ -64,7 +64,8 @@ fn needs_restart(a: &Config, b: &Config) -> bool {
 }
 
 impl Engine {
-    pub fn new(cfg: Config) -> Result<Self> {
+    /// With `enabled` false, nothing is captured until `set_enabled(true)`.
+    pub fn new(cfg: Config, enabled: bool) -> Result<Self> {
         // Without this, Windows reports scaled-down monitor sizes. Fails harmlessly if
         // the app window already set it.
         let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -72,7 +73,7 @@ impl Engine {
         let (wake, rx) = mpsc::channel();
         let state = Arc::new(Mutex::new(State {
             cfg,
-            enabled: true,
+            enabled,
             session: None,
             status: Status { state: "stopped", ..Default::default() },
         }));

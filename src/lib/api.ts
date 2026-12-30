@@ -42,6 +42,7 @@ export interface Settings {
   config: Config;
   hotkeyLabel: string;
   autostart: boolean;
+  firstRun: boolean;
 }
 
 export interface Devices {
@@ -101,6 +102,7 @@ export const api = {
   status: () => invoke<Status>('status'),
   settings: () => invoke<Settings>('get_settings'),
   setConfig: (config: Config) => invoke<void>('set_config', { config }),
+  finishSetup: (config: Config, autostart: boolean) => invoke<void>('finish_setup', { config, autostart }),
   setAutostart: (on: boolean) => invoke<void>('set_autostart', { on }),
   devices: (monitor: string | null) => invoke<Devices>('devices', { monitor }),
   recordHotkey: () => invoke<{ hotkey: Hotkey; label: string } | null>('record_hotkey'),

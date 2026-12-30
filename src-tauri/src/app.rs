@@ -4,6 +4,7 @@ use crate::config::{Codec, Config, Hotkey};
 use crate::engine::{Engine, Status};
 use crate::hotkey::{self, Hotkeys};
 use crate::{audio, clips, monitor, update, video};
+use anyhow::Context;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -50,6 +51,8 @@ struct Settings {
     config: Config,
     hotkey_label: String,
     autostart: bool,
+    /// Nothing has been saved yet, so the page should show the setup.
+    first_run: bool,
 }
 
 #[tauri::command]
@@ -58,19 +61,43 @@ fn get_settings(handle: AppHandle, app: State<App>) -> Settings {
     Settings {
         hotkey_label: hotkey::label(&config.hotkey),
         autostart: handle.autolaunch().is_enabled().unwrap_or(false),
+        first_run: !app.config_path.exists(),
         config,
     }
 }
 
 #[tauri::command]
 async fn set_config(handle: AppHandle, config: Config) -> Reply<()> {
+    blocking(move || apply_config(&handle, config)).await
+}
+
+fn apply_config(handle: &AppHandle, config: Config) -> anyhow::Result<()> {
+    let app = handle.state::<App>();
+    let config = config.sanitized();
+    config.save(&app.config_path)?;
+    allow_files(handle, &config);
+    app.hotkeys.set(config.hotkey);
+    app.engine.set_config(config);
+    Ok(())
+}
+
+/// Save the choices from the first launch, then start recording.
+/// Settings are written last, so if anything fails the setup stays open.
+#[tauri::command]
+async fn finish_setup(handle: AppHandle, config: Config, autostart: bool) -> Reply<()> {
     blocking(move || {
-        let app = handle.state::<App>();
-        let config = config.sanitized();
-        config.save(&app.config_path)?;
-        allow_files(&handle, &config);
-        app.hotkeys.set(config.hotkey);
-        app.engine.set_config(config);
+        if !config.clips_dir.is_absolute() {
+            anyhow::bail!("Choose a full folder path, such as D:\\Clips");
+        }
+        std::fs::create_dir_all(&config.clips_dir)
+            .with_context(|| format!("Replayer can't use {}", config.clips_dir.display()))?;
+        let auto = handle.autolaunch();
+        if auto.is_enabled().unwrap_or(false) != autostart {
+            if autostart { auto.enable() } else { auto.disable() }
+                .context("Windows refused to change the start-up setting")?;
+        }
+        apply_config(&handle, config)?;
+        handle.state::<App>().engine.set_enabled(true);
         Ok(())
     })
     .await
@@ -358,6 +385,8 @@ fn build_tray(handle: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|h, e| match e.id().as_ref() {
             "open" => show_window(h),
+            // Until the setup is finished, nothing may start recording.
+            "save" | "toggle" if !h.state::<App>().config_path.exists() => show_window(h),
             "save" => save(h),
             "toggle" => {
                 let h = h.clone();
@@ -403,6 +432,7 @@ pub fn run() {
             status,
             get_settings,
             set_config,
+            finish_setup,
             set_autostart,
             devices,
             record_hotkey,
@@ -424,10 +454,13 @@ pub fn run() {
             let handle = app.handle().clone();
             let config_path = dir("APPDATA").join("config.json");
             let config = load_config(&config_path);
+            // Record nothing, and ignore the shortcut, until the setup is finished.
+            let first_run = !config_path.exists();
+            let hotkey = if first_run { Hotkey::default() } else { config.hotkey };
             let h = handle.clone();
-            let hotkeys = Hotkeys::start(config.hotkey, move || save(&h));
+            let hotkeys = Hotkeys::start(hotkey, move || save(&h));
             app.manage(App {
-                engine: Engine::new(config.clone())?,
+                engine: Engine::new(config.clone(), !first_run)?,
                 hotkeys,
                 config_path,
                 cache: dir("LOCALAPPDATA").join("cache"),
@@ -439,7 +472,7 @@ pub fn run() {
             allow_files(&handle, &config);
             build_tray(&handle)?;
             watch_for_updates(handle.clone());
-            if !std::env::args().any(|a| a == "--minimized") {
+            if first_run || !std::env::args().any(|a| a == "--minimized") {
                 show_window(&handle);
             }
             Ok(())

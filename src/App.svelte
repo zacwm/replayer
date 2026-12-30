@@ -6,6 +6,7 @@
   import Editor from './lib/Editor.svelte';
   import Recorder from './lib/Recorder.svelte';
   import SettingsPage from './lib/Settings.svelte';
+  import Setup from './lib/Setup.svelte';
   import UpdateNotice from './lib/UpdateNotice.svelte';
   import { watchUpdates } from './lib/updates.svelte';
 
@@ -58,7 +59,17 @@
   }
 </script>
 
-<div class="shell">
+{#if settings?.firstRun}
+  <Setup
+    {settings}
+    ondone={async () => {
+      await loadSettings();
+      await refresh();
+    }}
+  />
+{/if}
+
+<div class="shell" inert={settings?.firstRun}>
   <nav>
     <div class="brand">
       <svg viewBox="0 0 512 512" width="26" height="26" aria-hidden="true">

@@ -13,7 +13,9 @@ The Clips page plays, trims and deletes your clips.
 
 To use Replayer without installing it, download `replayer.exe` instead.
 
-You need a graphics card that can encode H.264, HEVC or AV1. The default shortcut is Alt+F10.
+The first time you open Replayer, it asks where to save clips, which shortcut to use, and whether to start with Windows. It records nothing until you click Finish.
+
+You need a graphics card that can encode H.264, HEVC or AV1. The shortcut is Alt+F10 unless you change it.
 
 Closing the window leaves Replayer recording in the tray. To stop it, right-click the tray icon and choose Quit.
 

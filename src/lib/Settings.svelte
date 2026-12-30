@@ -2,6 +2,7 @@
   import { open } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
   import { api, bytes, clock, type Codec, type Devices, type Settings } from './api';
+  import HotkeyButton from './HotkeyButton.svelte';
   import TrackEditor from './TrackEditor.svelte';
   import { checkForUpdate, installUpdate, updates } from './updates.svelte';
 
@@ -19,7 +20,6 @@
   // svelte-ignore state_referenced_locally
   let autostart = $state(settings.autostart);
   let devices = $state<Devices>({ monitors: [], inputs: [], apps: [], codecs: [] });
-  let listening = $state(false);
   let saving = $state(false);
 
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(settings.config));
@@ -56,18 +56,6 @@
     const dir = await open({ directory: true, defaultPath: draft.clipsDir, title: 'Choose where clips are saved' });
     if (dir) draft.clipsDir = dir;
   }
-  async function listen() {
-    listening = true;
-    try {
-      const got = await api.recordHotkey();
-      if (got) {
-        draft.hotkey = got.hotkey;
-        label = got.label;
-      }
-    } finally {
-      listening = false;
-    }
-  }
   async function toggleAutostart() {
     try {
       await api.setAutostart(autostart);
@@ -97,7 +85,7 @@
       </label>
       <div class="field">
         <span>Shortcut</span>
-        <button onclick={listen} disabled={listening}>{listening ? 'Press a key, or Esc…' : label}</button>
+        <div><HotkeyButton bind:hotkey={draft.hotkey} bind:label /></div>
       </div>
       <div class="field">
         <span>Save clips to</span>
@@ -254,9 +242,6 @@
     grid-template-columns: 130px minmax(0, 1fr);
     align-items: center;
     width: 100%;
-  }
-  .field > button {
-    justify-self: start;
   }
   .slide,
   .path {
