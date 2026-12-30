@@ -3,6 +3,7 @@ name = "replayer"
 version = "0.1.0"
 description = "Instant replay with separate, customisable audio tracks"
 edition = "2021"
+license = "MIT"
 
 [lib]
 name = "replayer_lib"

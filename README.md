@@ -29,3 +29,7 @@ The app is written to `src-tauri/target/release/replayer.exe`.
 ## Credits
 
 The save sound and the folder rules come from [Better Replays](https://github.com/foozey/better-replays), which uses the MIT license.
+
+## License
+
+Replayer uses the [MIT license](LICENSE).
