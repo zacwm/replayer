@@ -10,7 +10,7 @@ fn main() -> anyhow::Result<()> {
     let secs: u64 = args[1].parse()?;
     let engine = Engine::new(Config::load(args[2].as_ref())?, true)?;
     for m in monitor::list() {
-        println!("monitor {} {}x{} primary={} hdr={} white={}", m.name, m.width, m.height, m.primary, m.hdr, m.sdr_white);
+        println!("monitor {} {}x{}@{} primary={} hdr={} white={}", m.name, m.width, m.height, m.fps, m.primary, m.hdr, m.sdr_white);
     }
     println!("codecs {:?}", video::supported_codecs(None));
     for _ in 0..secs {

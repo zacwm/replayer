@@ -26,7 +26,8 @@ export interface Config {
   storeExe: boolean;
   bufferSecs: number;
   monitor: string | null;
-  fps: number;
+  /** Null follows the monitor. */
+  fps: number | null;
   height: number | null;
   codec: Codec;
   bitrateKbps: number;
@@ -48,7 +49,7 @@ export interface Settings {
 }
 
 export interface Devices {
-  monitors: { id: string; name: string; width: number; height: number; primary: boolean; hdr: boolean }[];
+  monitors: { id: string; name: string; width: number; height: number; fps: number; primary: boolean; hdr: boolean }[];
   inputs: { id: string; name: string }[];
   apps: string[];
   codecs: Codec[];

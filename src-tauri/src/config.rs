@@ -80,7 +80,8 @@ pub struct Config {
     pub buffer_secs: u32,
     /// Monitor device path. `None` follows the primary monitor.
     pub monitor: Option<String>,
-    pub fps: u32,
+    /// `None` follows the monitor.
+    pub fps: Option<u32>,
     /// Output height; the width follows the monitor's shape. `None` keeps native size.
     pub height: Option<u32>,
     pub codec: Codec,
@@ -110,7 +111,7 @@ impl Default for Config {
             store_exe: true,
             buffer_secs: 120,
             monitor: None,
-            fps: 60,
+            fps: Some(60),
             height: None,
             codec: Codec::H264,
             bitrate_kbps: 20_000,
@@ -163,11 +164,16 @@ impl Default for Config {
     }
 }
 
+/// Keep a frame rate within what we can record.
+pub fn clamp_fps(fps: u32) -> u32 {
+    fps.clamp(24, 240)
+}
+
 impl Config {
     /// Clamp values that would otherwise make capture fail or use all the memory.
     pub fn sanitized(mut self) -> Self {
         self.buffer_secs = self.buffer_secs.clamp(10, 1800);
-        self.fps = self.fps.clamp(24, 240);
+        self.fps = self.fps.map(clamp_fps);
         self.bitrate_kbps = self.bitrate_kbps.clamp(1_000, 200_000);
         self.height = self.height.map(|h| h.clamp(360, 4320) & !1);
         if self.clip_name.trim().is_empty() {
@@ -200,5 +206,19 @@ impl Config {
         std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
         std::fs::rename(&tmp, path)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_rate() {
+        let load = |json| serde_json::from_str::<Config>(json).unwrap().sanitized().fps;
+        assert_eq!(load("{}"), Some(60));
+        assert_eq!(load(r#"{"fps": 144}"#), Some(144));
+        assert_eq!(load(r#"{"fps": 1000}"#), Some(240));
+        assert_eq!(load(r#"{"fps": null}"#), None);
     }
 }

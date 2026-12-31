@@ -1,5 +1,6 @@
 //! Listing monitors with their real names, HDR state and a stable id.
 
+use crate::config::clamp_fps;
 use crate::winutil::from_wide;
 use serde::Serialize;
 use windows::core::BOOL;
@@ -14,6 +15,8 @@ pub struct Monitor {
     pub name: String,
     pub width: u32,
     pub height: u32,
+    /// Its refresh rate, within what we can record.
+    pub fps: u32,
     pub primary: bool,
     pub hdr: bool,
     /// Brightness of SDR white, where 1.0 is 80 nits. Only meaningful with HDR on.
@@ -36,6 +39,7 @@ pub fn list() -> Vec<Monitor> {
                 name: gdi,
                 width: (r.right - r.left) as u32,
                 height: (r.bottom - r.top) as u32,
+                fps: 60,
                 primary: info.monitorInfo.dwFlags & 1 != 0,
                 hdr: false,
                 sdr_white: 1.0,
@@ -78,6 +82,11 @@ unsafe fn add_details(monitors: &mut [Monitor]) {
         }
         let gdi = from_wide(&source.viewGdiDeviceName);
         let Some(m) = monitors.iter_mut().find(|m| m.id == gdi) else { continue };
+        let rate = path.targetInfo.refreshRate;
+        if rate.Numerator > 0 && rate.Denominator > 0 {
+            // Rounded, because 60 Hz monitors often run at 59.94.
+            m.fps = clamp_fps((rate.Numerator as f64 / rate.Denominator as f64).round() as u32);
+        }
 
         let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
         target.header = header(DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, size_of_val(&target), true);

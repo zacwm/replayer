@@ -133,6 +133,7 @@ impl Pipeline {
         failed: impl Fn(anyhow::Error) + Send + 'static,
     ) -> Result<(Self, VideoInfo)> {
         let monitor = monitor::find(cfg.monitor.as_deref()).context("no monitor found")?;
+        let fps = cfg.fps.unwrap_or(monitor.fps);
         let (adapter, luid) = adapter_for(&monitor)?;
         unsafe {
             let (mut device, mut context) = (None, None);
@@ -170,22 +171,22 @@ impl Pipeline {
             // These are missing on older Windows versions, where the defaults will do.
             let _ = session.SetIsBorderRequired(false);
             let _ = session.SetIsCursorCaptureEnabled(cfg.show_cursor);
-            let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { duration: HNS / 2 / cfg.fps as i64 });
+            let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { duration: HNS / 2 / fps as i64 });
 
             let (width, height) = output_size(&monitor, cfg.height);
-            let scaler = Scaler::new(&device, &context, width, height, cfg.fps)?;
+            let scaler = Scaler::new(&device, &context, width, height, fps)?;
             let tonemap = monitor
                 .hdr
                 .then(|| Tonemap::new(&device, monitor.sdr_white))
                 .transpose()?;
             let settings =
-                encoder::Settings { codec: cfg.codec, width, height, fps: cfg.fps, bitrate_kbps: cfg.bitrate_kbps };
+                encoder::Settings { codec: cfg.codec, width, height, fps, bitrate_kbps: cfg.bitrate_kbps };
             let encoder = VideoEncoder::start(&device, luid, settings, buffer, failed)?;
             session.StartCapture()?;
             let info = VideoInfo { encoder: encoder.name.clone(), width, height, hdr: monitor.hdr };
             let me = Self {
                 monitor,
-                fps: cfg.fps,
+                fps,
                 context,
                 rt_device,
                 pool,
