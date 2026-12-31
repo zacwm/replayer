@@ -55,6 +55,11 @@ pub fn from_wide(s: &[u16]) -> String {
     String::from_utf16_lossy(&s[..n])
 }
 
+/// Our folder in `%APPDATA%` or `%LOCALAPPDATA%`.
+pub fn data_dir(var: &str) -> PathBuf {
+    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(exe_dir).join("Replayer")
+}
+
 pub fn exe_dir() -> PathBuf {
     std::env::current_exe()
         .ok()

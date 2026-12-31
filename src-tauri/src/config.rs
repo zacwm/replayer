@@ -3,6 +3,7 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -69,6 +70,41 @@ pub struct FolderRule {
     pub folder: String,
 }
 
+const DEFAULT_CATALOG: &str = "https://discord.com/api/v9/applications/detectable";
+
+/// A list of games and their exe names. See `catalog.rs` for the format.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Catalog {
+    pub url: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Unit {
+    Minutes,
+    Hours,
+    Days,
+}
+
+/// A length of time, kept the way the user wrote it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Interval {
+    pub count: u32,
+    pub unit: Unit,
+}
+
+impl Interval {
+    pub fn duration(self) -> Duration {
+        let secs = match self.unit {
+            Unit::Minutes => 60,
+            Unit::Hours => 3600,
+            Unit::Days => 86400,
+        };
+        Duration::from_secs(self.count as u64 * secs)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
@@ -90,7 +126,12 @@ pub struct Config {
     pub tracks: Vec<Track>,
     pub hotkey: Hotkey,
     pub sort_by_game: bool,
+    /// These win over the catalogs.
     pub folder_rules: Vec<FolderRule>,
+    /// The first one that knows a game names it.
+    pub catalogs: Vec<Catalog>,
+    /// How often the catalogs are fetched.
+    pub sync_every: Interval,
     pub clear_after_save: bool,
     pub play_sound: bool,
     pub check_for_updates: bool,
@@ -157,6 +198,8 @@ impl Default for Config {
                 rule("Stremio", "Desktop"),
                 rule("VLC", "Desktop"),
             ],
+            catalogs: vec![Catalog { url: DEFAULT_CATALOG.into(), enabled: true }],
+            sync_every: Interval { count: 1, unit: Unit::Hours },
             clear_after_save: true,
             play_sound: true,
             check_for_updates: true,
@@ -179,6 +222,11 @@ impl Config {
         if self.clip_name.trim().is_empty() {
             self.clip_name = CLIP_NAME.into();
         }
+        for c in &mut self.catalogs {
+            c.url = c.url.trim().into();
+        }
+        self.catalogs.retain(|c| !c.url.is_empty());
+        self.sync_every.count = self.sync_every.count.clamp(1, 999);
         self.tracks.truncate(8);
         for t in &mut self.tracks {
             t.volume = if t.volume.is_finite() {
@@ -188,6 +236,11 @@ impl Config {
             };
         }
         self
+    }
+
+    /// Do any settings use the name of the game?
+    pub fn names_games(&self) -> bool {
+        self.sort_by_game || self.clip_name.contains("{game}")
     }
 
     pub fn load(path: &Path) -> Result<Self> {
@@ -220,5 +273,14 @@ mod tests {
         assert_eq!(load(r#"{"fps": 144}"#), Some(144));
         assert_eq!(load(r#"{"fps": 1000}"#), Some(240));
         assert_eq!(load(r#"{"fps": null}"#), None);
+    }
+
+    #[test]
+    fn sync_interval() {
+        let load = |json| serde_json::from_str::<Config>(json).unwrap().sanitized().sync_every.duration().as_secs();
+        assert_eq!(load("{}"), 3600);
+        assert_eq!(load(r#"{"syncEvery": {"count": 30, "unit": "minutes"}}"#), 30 * 60);
+        assert_eq!(load(r#"{"syncEvery": {"count": 2, "unit": "days"}}"#), 2 * 86400);
+        assert_eq!(load(r#"{"syncEvery": {"count": 0, "unit": "minutes"}}"#), 60);
     }
 }

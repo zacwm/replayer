@@ -44,7 +44,7 @@ fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     c
 }
 
-fn curl() -> Command {
+pub fn curl() -> Command {
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
     let mut c = command(PathBuf::from(root).join("System32\\curl.exe"));
     c.args(["-sS", "-L", "--proto", "=https", "--proto-redir", "=https", "-A", "Replayer", "--connect-timeout", "15"]);

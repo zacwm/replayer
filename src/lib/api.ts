@@ -36,6 +36,9 @@ export interface Config {
   hotkey: Hotkey;
   sortByGame: boolean;
   folderRules: { contains: string; folder: string }[];
+  /** The first one that knows a game names it. */
+  catalogs: { url: string; enabled: boolean }[];
+  syncEvery: { count: number; unit: 'minutes' | 'hours' | 'days' };
   clearAfterSave: boolean;
   playSound: boolean;
   checkForUpdates: boolean;
@@ -109,6 +112,13 @@ export interface UpdateState {
   release: { version: string; notes: string; size: number } | null;
 }
 
+export interface CatalogState {
+  url: string;
+  /** What is stored. `age` is in seconds. Null before the first sync. */
+  info: { programs: number; age: number } | null;
+  error: string | null;
+}
+
 export const api = {
   status: () => invoke<Status>('status'),
   settings: () => invoke<Settings>('get_settings'),
@@ -134,6 +144,8 @@ export const api = {
   updateState: () => invoke<UpdateState>('update_state'),
   checkUpdate: () => invoke<void>('check_update'),
   installUpdate: () => invoke<void>('install_update'),
+  catalogStates: () => invoke<CatalogState[]>('catalog_states'),
+  syncCatalogs: () => invoke<void>('sync_now'),
   reveal: (path: string) => invoke<void>('reveal_clip', { path }),
 };
 

@@ -2,6 +2,7 @@ pub mod app;
 pub mod audio;
 pub mod bitstream;
 pub mod buffer;
+pub mod catalog;
 pub mod clips;
 pub mod config;
 pub mod encoder;

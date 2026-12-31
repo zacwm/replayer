@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Config, Devices } from '../api';
   import TrackEditor from '../TrackEditor.svelte';
+  import AddButton from './AddButton.svelte';
 
   let { draft = $bindable(), devices }: { draft: Config; devices: Devices } = $props();
 
@@ -22,9 +23,8 @@
     onremove={() => draft.tracks.splice(i, 1)}
   />
 {/each}
-<button
+<AddButton
+  label="Add track"
   disabled={draft.tracks.length >= 8}
   onclick={() => draft.tracks.push({ name: `Track ${draft.tracks.length + 1}`, volume: 1, sources: [{ kind: 'app', apps: [] }] })}
->
-  Add track
-</button>
+/>

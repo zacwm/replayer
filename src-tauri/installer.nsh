@@ -5,6 +5,8 @@
   ${If} $UpdateMode <> 1
     ; Thumbnails and preview audio. Clips and settings are kept.
     RMDir /r "$LOCALAPPDATA\Replayer\cache"
+    ; Stored game catalogs.
+    RMDir /r "$LOCALAPPDATA\Replayer\catalogs"
     ; Files the built-in updater may have left behind.
     Delete "$INSTDIR\replayer.old.exe"
     Delete "$INSTDIR\replayer.new.exe"

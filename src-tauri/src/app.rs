@@ -3,14 +3,16 @@
 use crate::config::{Codec, Config, Hotkey};
 use crate::engine::{Engine, Status};
 use crate::hotkey::{self, Hotkeys};
-use crate::{audio, clips, monitor, update, video};
+use crate::winutil::data_dir;
+use crate::{audio, catalog, clips, monitor, update, video};
 use anyhow::Context;
 use parking_lot::Mutex;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
@@ -25,6 +27,11 @@ struct App {
     export: Mutex<Option<Child>>,
     update: Mutex<Option<update::Release>>,
     updating: AtomicBool,
+    /// When and why the last sync of a catalog failed, by address. Locked separately from
+    /// `syncing`, so the settings page never waits for the network.
+    catalog_errors: Mutex<HashMap<String, (Instant, String)>>,
+    /// Held while catalogs sync, so that only one thread does it.
+    syncing: Mutex<()>,
 }
 
 type Reply<T> = Result<T, String>;
@@ -78,6 +85,9 @@ fn apply_config(handle: &AppHandle, config: Config) -> anyhow::Result<()> {
     allow_files(handle, &config);
     app.hotkeys.set(config.hotkey);
     app.engine.set_config(config);
+    // Fetch a catalog as soon as it is added.
+    let handle = handle.clone();
+    std::thread::spawn(move || sync_catalogs(&handle, false));
     Ok(())
 }
 
@@ -316,6 +326,74 @@ fn watch_for_updates(handle: AppHandle) {
     });
 }
 
+// ---------------------------------------------------------------- game catalogs
+
+/// How long to wait after a failed sync, unless the catalogs sync more often than this.
+const RETRY: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Serialize)]
+struct CatalogState {
+    url: String,
+    info: Option<catalog::Info>,
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn catalog_states(handle: AppHandle) -> Reply<Vec<CatalogState>> {
+    blocking(move || {
+        let app = handle.state::<App>();
+        let errors = app.catalog_errors.lock().clone();
+        let state = |url: String| CatalogState { info: catalog::info(&url), error: errors.get(&url).map(|e| e.1.clone()), url };
+        Ok(app.engine.config().catalogs.into_iter().map(|c| state(c.url)).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sync_now(handle: AppHandle) -> Reply<()> {
+    blocking(move || {
+        sync_catalogs(&handle, true);
+        Ok(())
+    })
+    .await
+}
+
+/// Fetch the enabled catalogs that are due, or with `all`, every enabled one.
+fn sync_catalogs(handle: &AppHandle, all: bool) {
+    let app = handle.state::<App>();
+    let _only_one = app.syncing.lock();
+    let config = app.engine.config();
+    // Before the setup is finished the user hasn't agreed to anything yet.
+    if !app.config_path.exists() || !config.names_games() {
+        return;
+    }
+    let every = config.sync_every.duration();
+    let due = |url: &str| {
+        let failed = app.catalog_errors.lock().get(url).map(|e| e.0.elapsed());
+        catalog::is_due(url, every) && failed.is_none_or(|ago| ago >= every.min(RETRY))
+    };
+    for c in config.catalogs.iter().filter(|c| c.enabled && (all || due(&c.url))) {
+        let result = catalog::sync(&c.url);
+        let mut errors = app.catalog_errors.lock();
+        match result {
+            Ok(()) => errors.remove(&c.url),
+            Err(e) => errors.insert(c.url.clone(), (Instant::now(), text(e))),
+        };
+        drop(errors);
+        let _ = handle.emit("catalog-synced", ());
+    }
+    catalog::clean_up(&app.engine.config().catalogs);
+}
+
+/// Look often, so short intervals are kept and a sync missed while the PC slept is made up
+/// soon. When nothing is due this only reads the date of each stored file.
+fn watch_catalogs(handle: AppHandle) {
+    std::thread::spawn(move || loop {
+        sync_catalogs(&handle, false);
+        std::thread::sleep(Duration::from_secs(10));
+    });
+}
+
 // ---------------------------------------------------------------- saving
 
 fn save(handle: &AppHandle) {
@@ -474,11 +552,13 @@ pub fn run() {
             reveal_clip,
             update_state,
             check_update,
-            install_update
+            install_update,
+            catalog_states,
+            sync_now
         ])
         .setup(|app| {
             let handle = app.handle().clone();
-            let config_path = dir("APPDATA").join("config.json");
+            let config_path = data_dir("APPDATA").join("config.json");
             let config = load_config(&config_path);
             // Record nothing, and ignore the shortcut, until the setup is finished.
             let first_run = !config_path.exists();
@@ -489,15 +569,18 @@ pub fn run() {
                 engine: Engine::new(config.clone(), !first_run)?,
                 hotkeys,
                 config_path,
-                cache: dir("LOCALAPPDATA").join("cache"),
+                cache: data_dir("LOCALAPPDATA").join("cache"),
                 saving: AtomicBool::new(false),
                 export: Mutex::new(None),
                 update: Mutex::new(None),
                 updating: AtomicBool::new(false),
+                catalog_errors: Mutex::new(HashMap::new()),
+                syncing: Mutex::new(()),
             });
             allow_files(&handle, &config);
             build_tray(&handle)?;
             watch_for_updates(handle.clone());
+            watch_catalogs(handle.clone());
             if first_run || !std::env::args().any(|a| a == "--minimized") {
                 show_window(&handle);
             }
@@ -518,8 +601,4 @@ pub fn run() {
         }
         _ => {}
     });
-}
-
-fn dir(var: &str) -> PathBuf {
-    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(crate::winutil::exe_dir).join("Replayer")
 }

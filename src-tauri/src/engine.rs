@@ -5,7 +5,7 @@ use crate::buffer::ReplayBuffer;
 use crate::config::Config;
 use crate::video::VideoCapture;
 use crate::winutil::now;
-use crate::{game, mp4};
+use crate::{catalog, game, mp4};
 use anyhow::{bail, Context, Result};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -129,7 +129,8 @@ impl Engine {
     pub fn save(&self) -> Result<PathBuf> {
         let pressed = now();
         let folder_title = game::current_title();
-        let exe = game::current_exe();
+        let program = game::current_exe();
+        let exe = program.as_deref().and_then(|p| p.rsplit('\\').next());
         let (cfg, buffer) = {
             let s = self.state.lock();
             let Some(live) = &s.session else { bail!("Replay is not running") };
@@ -143,18 +144,19 @@ impl Engine {
             buffer.clear();
         }
         let mut dir = cfg.clips_dir.clone();
-        let folder = game::folder_for(folder_title.as_deref(), &cfg.folder_rules);
+        let known = || catalog::find(&cfg.catalogs, program.as_deref()?);
+        let folder = game::folder_for(folder_title.as_deref(), &cfg.folder_rules, known);
         if cfg.sort_by_game {
             dir.push(&folder);
         }
         std::fs::create_dir_all(&dir).with_context(|| format!("Can't create {}", dir.display()))?;
         let time = chrono::Local::now();
         let (day, clock) = (time.format("%Y-%m-%d").to_string(), time.format("%H-%M-%S").to_string());
-        let stem = game::file_name(&cfg.clip_name, &folder, exe.as_deref(), [&day, &clock]);
+        let stem = game::file_name(&cfg.clip_name, &folder, exe, [&day, &clock]);
         let path = free_path(&dir, &stem, "mp4");
         let names: Vec<String> = cfg.tracks.iter().map(|t| t.name.clone()).collect();
         let tmp = path.with_extension("mp4.part");
-        if let Err(e) = mp4::write(&tmp, &snap, &names, AAC_BITRATE, exe.as_deref().filter(|_| cfg.store_exe)) {
+        if let Err(e) = mp4::write(&tmp, &snap, &names, AAC_BITRATE, exe.filter(|_| cfg.store_exe)) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e.context(format!("Can't save to {}", dir.display())));
         }

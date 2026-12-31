@@ -1,8 +1,9 @@
-//! Picks the folder a clip belongs in, following the Better Replays script:
-//! the title of the fullscreen window, renamed by the user's rules, else "Desktop".
+//! Picks the folder a clip belongs in. For a fullscreen window that is the user's rule
+//! for its title, else the name a game catalog has for its exe, else the title itself.
+//! For anything else it is "Desktop".
 
 use crate::config::{FolderRule, CLIP_NAME};
-use crate::process::Processes;
+use crate::process::{self, Processes};
 use crate::winutil::from_wide;
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -30,7 +31,8 @@ pub fn current_title() -> Option<String> {
     }
 }
 
-/// Exe name of the program in front, such as "osu!.exe". `None` if that is Replayer.
+/// Full path of the program in front, or only its exe name if Windows won't tell us more.
+/// `None` if that is Replayer.
 pub fn current_exe() -> Option<String> {
     let pid_of = |w| {
         let mut pid = 0;
@@ -43,15 +45,16 @@ pub fn current_exe() -> Option<String> {
         return None;
     }
     let processes = Processes::snapshot();
+    let path = |pid| process::path(pid).or_else(|| processes.name(pid).map(Into::into));
     let name = processes.name(pid)?;
     if name.eq_ignore_ascii_case("ApplicationFrameHost.exe") {
         // Windows draws the frame of Microsoft Store apps. The app itself is the window inside.
         let inner = unsafe { FindWindowExW(Some(window), None, w!("Windows.UI.Core.CoreWindow"), None) };
-        if let Some(app) = inner.ok().and_then(|w| processes.name(pid_of(w))) {
-            return Some(app.to_owned());
+        if let Some(app) = inner.ok().and_then(|w| path(pid_of(w))) {
+            return Some(app);
         }
     }
-    Some(name.to_owned())
+    path(pid)
 }
 
 unsafe fn is_fullscreen(hwnd: HWND) -> bool {
@@ -67,14 +70,13 @@ unsafe fn is_fullscreen(hwnd: HWND) -> bool {
     ((w.right - w.left) - (m.right - m.left)).abs() <= 3 && ((w.bottom - w.top) - (m.bottom - m.top)).abs() <= 3
 }
 
-pub fn folder_for(title: Option<&str>, rules: &[FolderRule]) -> String {
+/// `known` looks the game up in the catalogs. It only runs if no rule matches.
+pub fn folder_for(title: Option<&str>, rules: &[FolderRule], known: impl FnOnce() -> Option<String>) -> String {
     let Some(title) = title else { return DESKTOP.into() };
     let lower = title.to_lowercase();
-    let name = rules
-        .iter()
-        .find(|r| !r.contains.is_empty() && lower.contains(&r.contains.to_lowercase()))
-        .map_or(title, |r| &r.folder);
-    clean(name, 80).unwrap_or_else(|| DESKTOP.into())
+    let rule = rules.iter().find(|r| !r.contains.is_empty() && lower.contains(&r.contains.to_lowercase()));
+    let name = rule.map(|r| r.folder.clone()).or_else(known).unwrap_or_else(|| title.into());
+    clean(&name, 80).unwrap_or_else(|| DESKTOP.into())
 }
 
 /// Fill in a clip name format such as "{game} {date}". `now` is the date and the time.
@@ -109,14 +111,19 @@ mod tests {
     #[test]
     fn folders() {
         let rules = crate::config::Config::default().folder_rules;
-        let f = |t| folder_for(Some(t), &rules);
-        assert_eq!(folder_for(None, &rules), "Desktop");
+        let f = |t| folder_for(Some(t), &rules, || None);
+        assert_eq!(folder_for(None, &rules, || Some("Game".into())), "Desktop");
         assert_eq!(f("Minecraft 1.21.10"), "Minecraft");
         assert_eq!(f("Inbox - Google Chrome"), "Desktop");
         assert_eq!(f("Baldur's Gate™ 3: Act 1"), "Baldur's Gate 3 Act 1");
         assert_eq!(f("..\\..\\evil"), "....evil");
         assert_eq!(f("..."), "Desktop");
         assert_eq!(f("nul"), "Desktop");
+
+        let known = |t, name: &str| folder_for(Some(t), &rules, || Some(name.into()));
+        assert_eq!(known("Some Game (DX12) 60 fps", "Some Game™"), "Some Game");
+        assert_eq!(known("Minecraft 1.21.10", "Other"), "Minecraft");
+        assert_eq!(known("Some Game", "..\\..\\evil"), "....evil");
     }
 
     #[test]

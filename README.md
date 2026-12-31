@@ -12,6 +12,31 @@ You can play, trim and delete your clips on the Clips page.
 
 Replayer stores the exe name of the program you were using inside each clip, such as `osu!.exe`. People you send a clip to can read it. You can turn this off on the Clip files page in Settings, where you can also change how clips are named.
 
+## Folders
+
+Replayer sorts clips into folders by game. It names the folder after the first of these that matches:
+
+1. Your own rules, which look at the window title
+2. Game catalogs, which look at the exe
+3. The window title
+
+Clips of anything that isn't fullscreen go in Desktop.
+
+A game catalog is an online list that Replayer stores on your PC and syncs every hour. It comes with one, from discord.com. On the Folders page in Settings you can turn it off, remove it, add others, and change their order and how often they sync. Replayer only downloads the lists. It never sends them the games you play.
+
+To make your own catalog, put a JSON file like this on any https address:
+
+```json
+[
+  {
+    "name": "osu!",
+    "executables": [{ "name": "osu!.exe", "os": "win32" }]
+  }
+]
+```
+
+For common exe names, put the folder in front too, such as `mygame/game.exe`.
+
 ## Install
 
 1. Download the file ending in `-setup.exe` from the latest release and run it. It installs Replayer for your Windows account and does not need admin rights.

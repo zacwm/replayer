@@ -2,8 +2,25 @@
 
 use crate::winutil::from_wide;
 use std::collections::HashMap;
+use windows::core::PWSTR;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+
+/// Full path of a running program. `None` if Windows won't let us see it.
+pub fn path(pid: u32) -> Option<String> {
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let found = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = CloseHandle(h);
+        found.ok()?;
+    }
+    Some(from_wide(&buf))
+}
 
 pub struct Processes(HashMap<u32, (u32, String)>);
 

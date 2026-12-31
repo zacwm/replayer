@@ -92,7 +92,7 @@
           {:else if page === 'video'}
             <Video bind:draft {devices} reload={loadDevices} />
           {:else if page === 'folders'}
-            <Folders bind:draft />
+            <Folders bind:draft saved={settings.config} />
           {:else if page === 'updates'}
             <Updates bind:draft />
           {/if}
