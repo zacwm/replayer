@@ -215,7 +215,7 @@
     <button class="quiet" onclick={onclose}>← Clips</button>
     <div class="title">
       <h1>{clip.folder || clip.name}</h1>
-      <span class="dim num">{clip.name} · {bytes(clip.size)}</span>
+      <span class="dim num">{clip.name} · {bytes(clip.size)}{info?.exe ? ` · ${info.exe}` : ''}</span>
     </div>
     <button class="quiet" onclick={() => api.reveal(clip.path)}>Show file</button>
     <button class="danger" onclick={remove} disabled={progress !== null} title="Shortcut: Delete">Delete</button>

@@ -129,6 +129,7 @@ impl Engine {
     pub fn save(&self) -> Result<PathBuf> {
         let pressed = now();
         let folder_title = game::current_title();
+        let exe = game::current_exe();
         let (cfg, buffer) = {
             let s = self.state.lock();
             let Some(live) = &s.session else { bail!("Replay is not running") };
@@ -150,7 +151,7 @@ impl Engine {
         let path = free_path(&dir, &stem, "mp4");
         let names: Vec<String> = cfg.tracks.iter().map(|t| t.name.clone()).collect();
         let tmp = path.with_extension("mp4.part");
-        if let Err(e) = mp4::write(&tmp, &snap, &names, AAC_BITRATE) {
+        if let Err(e) = mp4::write(&tmp, &snap, &names, AAC_BITRATE, exe.as_deref()) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e.context(format!("Can't save to {}", dir.display())));
         }

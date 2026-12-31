@@ -1,6 +1,7 @@
 //! The clip library: listing, thumbnails, preparing playback, and trimming.
 //! Uses ffmpeg for everything here; recording itself doesn't need it.
 
+use crate::mp4::EXE_KEY;
 use crate::winutil::CREATE_NO_WINDOW;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -114,6 +115,7 @@ struct Probe {
     fps: f64,
     bitrate: u64,
     tracks: Vec<String>,
+    exe: Option<String>,
 }
 
 fn probe(path: &Path) -> Result<Probe> {
@@ -144,6 +146,9 @@ fn parse_probe(v: &Value) -> Result<Probe> {
                 .map_or_else(|| format!("Track {i}"), str::to_owned)
         })
         .collect();
+    // MKV files store tag names in capitals.
+    let tags = v["format"]["tags"].as_object();
+    let exe = tags.and_then(|t| t.iter().find(|(k, _)| k.eq_ignore_ascii_case(EXE_KEY))?.1.as_str());
     Ok(Probe {
         duration: number(&v["format"]["duration"]),
         codec: video["codec_name"].as_str().unwrap_or("h264").into(),
@@ -152,6 +157,7 @@ fn parse_probe(v: &Value) -> Result<Probe> {
         fps,
         bitrate: number(&v["format"]["bit_rate"]) as u64,
         tracks,
+        exe: exe.map(str::to_owned),
     })
 }
 
@@ -204,6 +210,8 @@ pub struct OpenClip {
     pub height: u32,
     pub fps: f64,
     pub codec: String,
+    /// The program that was in front when the clip was saved, if the file says.
+    pub exe: Option<String>,
     pub tracks: Vec<OpenTrack>,
 }
 
@@ -249,6 +257,7 @@ pub fn open(path: &Path, cache: &Path) -> Result<OpenClip> {
         height: p.height,
         fps: p.fps,
         codec: p.codec,
+        exe: p.exe,
         tracks,
     })
 }
@@ -398,7 +407,16 @@ pub fn export(e: &Export, progress: impl Fn(f64), started: impl Fn(Option<Child>
         if p.codec == "hevc" {
             c.args(["-tag:v", "hvc1"]);
         }
-        c.args(["-map_metadata", "0", "-movflags", "+faststart"]).arg(&tmp);
+        c.args(["-map_metadata", "0", "-movflags"]);
+        if p.exe.is_some() {
+            // ffmpeg drops tags it doesn't know unless asked. Then it also copies these
+            // three, which describe the old file.
+            c.arg("+faststart+use_metadata_tags");
+            c.args(["major_brand=", "minor_version=", "compatible_brands="].iter().flat_map(|t| ["-metadata", t]));
+        } else {
+            c.arg("+faststart");
+        }
+        c.arg(&tmp);
         let mut child = c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(missing_tool)?;
         let (out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
         let errors = std::thread::spawn(move || {
@@ -510,7 +528,7 @@ mod tests {
     #[test]
     fn reads_probe_output() {
         let p = parse_probe(&serde_json::json!({
-            "format": {"duration": "12.5", "bit_rate": "1000"},
+            "format": {"duration": "12.5", "bit_rate": "1000", "tags": {"REPLAYER_EXE": "game.exe"}},
             "streams": [
                 {"codec_type": "video", "codec_name": "av1", "width": 2560, "height": 1440, "avg_frame_rate": "60/1"},
                 {"codec_type": "audio", "tags": {"title": "Discord Only"}},
@@ -518,6 +536,7 @@ mod tests {
             ]
         }))
         .unwrap();
+        assert_eq!(p.exe.as_deref(), Some("game.exe"));
         assert_eq!((p.duration, p.fps, p.tracks), (12.5, 60.0, vec!["Discord Only".to_string(), "Track 2".into()]));
     }
 }

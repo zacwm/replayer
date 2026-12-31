@@ -10,6 +10,8 @@ Each clip has separate audio tracks. You can change them in Settings. The defaul
 
 You can play, trim and delete your clips on the Clips page.
 
+Replayer stores the exe name of the program you were using inside each clip, such as `osu!.exe`. People you send a clip to can read it.
+
 ## Install
 
 1. Download the file ending in `-setup.exe` from the latest release and run it. It installs Replayer for your Windows account and does not need admin rights.

@@ -31,7 +31,10 @@ enum Kind<'a> {
     Audio { name: &'a str, bitrate: u32, skip: i64, first: bool },
 }
 
-pub fn write(path: &Path, snap: &Snapshot, names: &[String], audio_bitrate: u32) -> Result<()> {
+/// Metadata key for the exe name of the program that was in front when the clip was saved.
+pub const EXE_KEY: &str = "replayer_exe";
+
+pub fn write(path: &Path, snap: &Snapshot, names: &[String], audio_bitrate: u32, exe: Option<&str>) -> Result<()> {
     let Some(start) = snap.video.first().map(|p| p.pts) else {
         bail!("nothing recorded yet");
     };
@@ -91,8 +94,8 @@ pub fn write(path: &Path, snap: &Snapshot, names: &[String], audio_bitrate: u32)
     });
     // Offsets are always 64-bit, so moov's size doesn't depend on their values.
     let data_at = |moov: usize| (ftyp.len() + moov + 16) as u64;
-    let moov_len = moov(&traks, start, end, 0).len();
-    let moov = moov(&traks, start, end, data_at(moov_len));
+    let moov_len = moov(&traks, start, end, 0, exe).len();
+    let moov = moov(&traks, start, end, data_at(moov_len), exe);
 
     let mut f = BufWriter::with_capacity(4 << 20, std::fs::File::create(path)?);
     f.write_all(&ftyp)?;
@@ -126,7 +129,7 @@ fn u32s(b: &mut Vec<u8>, v: &[u32]) {
 }
 const MATRIX: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000];
 
-fn moov(traks: &[Trak], start: i64, end: i64, base: u64) -> Vec<u8> {
+fn moov(traks: &[Trak], start: i64, end: i64, base: u64, exe: Option<&str>) -> Vec<u8> {
     let movie_len = ((end - start) * MOVIE_SCALE / HNS) as u32;
     let mut out = Vec::new();
     boxed(&mut out, b"moov", |b| {
@@ -138,8 +141,39 @@ fn moov(traks: &[Trak], start: i64, end: i64, base: u64) -> Vec<u8> {
         for (i, t) in traks.iter().enumerate() {
             trak(b, t, i as u32 + 1, movie_len, start, end, base);
         }
+        if let Some(exe) = exe {
+            tag(b, EXE_KEY, exe);
+        }
     });
     out
+}
+
+/// One text tag, laid out the way ffmpeg writes and reads custom tags.
+fn tag(b: &mut Vec<u8>, key: &str, value: &str) {
+    boxed(b, b"udta", |b| {
+        boxed(b, b"meta", |b| {
+            u32s(b, &[0]);
+            boxed(b, b"hdlr", |b| {
+                u32s(b, &[0, 0]);
+                b.extend(b"mdta");
+                u32s(b, &[0, 0, 0]);
+                b.push(0);
+            });
+            boxed(b, b"keys", |b| {
+                u32s(b, &[0, 1]);
+                boxed(b, b"mdta", |b| b.extend(key.as_bytes()));
+            });
+            boxed(b, b"ilst", |b| {
+                // This box is named after the key's number.
+                boxed(b, &1u32.to_be_bytes(), |b| {
+                    boxed(b, b"data", |b| {
+                        u32s(b, &[1, 0]); // UTF-8 text
+                        b.extend(value.as_bytes());
+                    })
+                })
+            });
+        })
+    });
 }
 
 fn trak(b: &mut Vec<u8>, t: &Trak, id: u32, movie_len: u32, start: i64, end: i64, base: u64) {
@@ -295,4 +329,20 @@ fn stbl(b: &mut Vec<u8>, t: &Trak, durations: &[u32], base: u64) {
         u32s(b, &[0, t.chunks.len() as u32]);
         t.chunks.iter().for_each(|c| b.extend((base + c.offset).to_be_bytes()));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tag_has_the_layout_ffmpeg_reads() {
+        let mut b = Vec::new();
+        tag(&mut b, EXE_KEY, "game.exe");
+        let expected = b"\0\0\0\x81udta\0\0\0\x79meta\0\0\0\0\
+            \0\0\0\x21hdlr\0\0\0\0\0\0\0\0mdta\0\0\0\0\0\0\0\0\0\0\0\0\0\
+            \0\0\0\x24keys\0\0\0\0\0\0\0\x01\0\0\0\x14mdtareplayer_exe\
+            \0\0\0\x28ilst\0\0\0\x20\0\0\0\x01\0\0\0\x18data\0\0\0\x01\0\0\0\0game.exe";
+        assert_eq!(b, expected);
+    }
 }

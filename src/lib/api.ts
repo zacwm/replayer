@@ -80,6 +80,7 @@ export interface OpenClip {
   height: number;
   fps: number;
   codec: string;
+  exe: string | null;
   tracks: { name: string; peaks: number[] }[];
 }
 

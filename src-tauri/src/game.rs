@@ -2,7 +2,9 @@
 //! the title of the fullscreen window, renamed by the user's rules, else "Desktop".
 
 use crate::config::FolderRule;
+use crate::process::Processes;
 use crate::winutil::from_wide;
+use windows::core::w;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -26,6 +28,30 @@ pub fn current_title() -> Option<String> {
         let n = GetWindowTextW(hwnd, &mut buf);
         (n > 0).then(|| from_wide(&buf))
     }
+}
+
+/// Exe name of the program in front, such as "osu!.exe". `None` if that is Replayer.
+pub fn current_exe() -> Option<String> {
+    let pid_of = |w| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(w, Some(&mut pid)) };
+        pid
+    };
+    let window = unsafe { GetForegroundWindow() };
+    let pid = pid_of(window);
+    if pid == 0 || pid == std::process::id() {
+        return None;
+    }
+    let processes = Processes::snapshot();
+    let name = processes.name(pid)?;
+    if name.eq_ignore_ascii_case("ApplicationFrameHost.exe") {
+        // Windows draws the frame of Microsoft Store apps. The app itself is the window inside.
+        let inner = unsafe { FindWindowExW(Some(window), None, w!("Windows.UI.Core.CoreWindow"), None) };
+        if let Some(app) = inner.ok().and_then(|w| processes.name(pid_of(w))) {
+            return Some(app.to_owned());
+        }
+    }
+    Some(name.to_owned())
 }
 
 unsafe fn is_fullscreen(hwnd: HWND) -> bool {
