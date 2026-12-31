@@ -22,6 +22,8 @@ export interface Hotkey {
 
 export interface Config {
   clipsDir: string;
+  clipName: string;
+  storeExe: boolean;
   bufferSecs: number;
   monitor: string | null;
   fps: number;

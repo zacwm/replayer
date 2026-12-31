@@ -2,6 +2,7 @@
   // To add a page, name it here and draw it in the list of pages below.
   const pages = {
     replay: 'Replay',
+    files: 'Clip files',
     audio: 'Audio tracks',
     video: 'Video',
     folders: 'Folders',
@@ -17,6 +18,7 @@
   import { onMount } from 'svelte';
   import { api, type Devices, type Settings } from './api';
   import Audio from './settings/Audio.svelte';
+  import Files from './settings/Files.svelte';
   import Folders from './settings/Folders.svelte';
   import Replay from './settings/Replay.svelte';
   import Updates from './settings/Updates.svelte';
@@ -83,6 +85,8 @@
         <div class="body">
           {#if page === 'replay'}
             <Replay bind:draft bind:label bind:autostart {notify} />
+          {:else if page === 'files'}
+            <Files bind:draft />
           {:else if page === 'audio'}
             <Audio bind:draft {devices} />
           {:else if page === 'video'}

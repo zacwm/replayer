@@ -59,6 +59,9 @@ pub struct Hotkey {
     pub vk: u16,
 }
 
+/// How clips are named unless the user changes it.
+pub const CLIP_NAME: &str = "Replay_{date}_{time}";
+
 /// Clips whose window title contains `contains` go into `folder`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FolderRule {
@@ -70,6 +73,10 @@ pub struct FolderRule {
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
     pub clips_dir: PathBuf,
+    /// File name without the extension. `game::file_name` lists the parts it can use.
+    pub clip_name: String,
+    /// Write the exe name of the program in front into each new clip.
+    pub store_exe: bool,
     pub buffer_secs: u32,
     /// Monitor device path. `None` follows the primary monitor.
     pub monitor: Option<String>,
@@ -99,6 +106,8 @@ impl Default for Config {
         };
         Self {
             clips_dir: videos.join("Replayer"),
+            clip_name: CLIP_NAME.into(),
+            store_exe: true,
             buffer_secs: 120,
             monitor: None,
             fps: 60,
@@ -161,6 +170,9 @@ impl Config {
         self.fps = self.fps.clamp(24, 240);
         self.bitrate_kbps = self.bitrate_kbps.clamp(1_000, 200_000);
         self.height = self.height.map(|h| h.clamp(360, 4320) & !1);
+        if self.clip_name.trim().is_empty() {
+            self.clip_name = CLIP_NAME.into();
+        }
         self.tracks.truncate(8);
         for t in &mut self.tracks {
             t.volume = if t.volume.is_finite() {

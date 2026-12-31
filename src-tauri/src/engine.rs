@@ -143,15 +143,18 @@ impl Engine {
             buffer.clear();
         }
         let mut dir = cfg.clips_dir.clone();
+        let folder = game::folder_for(folder_title.as_deref(), &cfg.folder_rules);
         if cfg.sort_by_game {
-            dir.push(game::folder_for(folder_title.as_deref(), &cfg.folder_rules));
+            dir.push(&folder);
         }
         std::fs::create_dir_all(&dir).with_context(|| format!("Can't create {}", dir.display()))?;
-        let stem = chrono::Local::now().format("Replay_%Y-%m-%d_%H-%M-%S").to_string();
+        let time = chrono::Local::now();
+        let (day, clock) = (time.format("%Y-%m-%d").to_string(), time.format("%H-%M-%S").to_string());
+        let stem = game::file_name(&cfg.clip_name, &folder, exe.as_deref(), [&day, &clock]);
         let path = free_path(&dir, &stem, "mp4");
         let names: Vec<String> = cfg.tracks.iter().map(|t| t.name.clone()).collect();
         let tmp = path.with_extension("mp4.part");
-        if let Err(e) = mp4::write(&tmp, &snap, &names, AAC_BITRATE, exe.as_deref()) {
+        if let Err(e) = mp4::write(&tmp, &snap, &names, AAC_BITRATE, exe.as_deref().filter(|_| cfg.store_exe)) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e.context(format!("Can't save to {}", dir.display())));
         }

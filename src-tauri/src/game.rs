@@ -1,7 +1,7 @@
 //! Picks the folder a clip belongs in, following the Better Replays script:
 //! the title of the fullscreen window, renamed by the user's rules, else "Desktop".
 
-use crate::config::FolderRule;
+use crate::config::{FolderRule, CLIP_NAME};
 use crate::process::Processes;
 use crate::winutil::from_wide;
 use windows::core::w;
@@ -74,19 +74,32 @@ pub fn folder_for(title: Option<&str>, rules: &[FolderRule]) -> String {
         .iter()
         .find(|r| !r.contains.is_empty() && lower.contains(&r.contains.to_lowercase()))
         .map_or(title, |r| &r.folder);
+    clean(name, 80).unwrap_or_else(|| DESKTOP.into())
+}
+
+/// Fill in a clip name format such as "{game} {date}". `now` is the date and the time.
+/// Falls back to the default format if nothing usable is left.
+pub fn file_name(format: &str, game: &str, exe: Option<&str>, now: [&str; 2]) -> String {
+    // No exe means Replayer itself was in front.
+    let program = exe.map_or("Replayer", |e| e.rsplit_once('.').map_or(e, |(name, _)| name));
+    // The game comes last, so a window title can't bring in parts of its own.
+    let fill = |f: &str| {
+        f.replace("{date}", now[0]).replace("{time}", now[1]).replace("{program}", program).replace("{game}", game)
+    };
+    clean(&fill(format), 120).unwrap_or_else(|| fill(CLIP_NAME))
+}
+
+/// Remove what Windows doesn't allow in a file name. `None` if nothing usable is left.
+fn clean(name: &str, max: usize) -> Option<String> {
     let clean: String = name
         .chars()
         .filter(|c| !c.is_control() && !r#"<>:"/\|?*™®©"#.contains(*c))
-        .take(80)
+        .take(max)
         .collect();
     // Windows drops trailing dots and spaces, and forbids old device names.
     let clean = clean.trim().trim_end_matches(['.', ' ']);
     let device = ["CON", "PRN", "AUX", "NUL"].iter().any(|d| d.eq_ignore_ascii_case(clean));
-    if clean.is_empty() || device {
-        DESKTOP.into()
-    } else {
-        clean.into()
-    }
+    (!clean.is_empty() && !device).then(|| clean.into())
 }
 
 #[cfg(test)]
@@ -104,5 +117,16 @@ mod tests {
         assert_eq!(f("..\\..\\evil"), "....evil");
         assert_eq!(f("..."), "Desktop");
         assert_eq!(f("nul"), "Desktop");
+    }
+
+    #[test]
+    fn file_names() {
+        let f = |format, exe| file_name(format, "osu!", exe, ["2026-12-31", "18-05-09"]);
+        assert_eq!(f(CLIP_NAME, None), "Replay_2026-12-31_18-05-09");
+        assert_eq!(f("{game} {program} {date}", Some("osu!.exe")), "osu! osu! 2026-12-31");
+        assert_eq!(f("{program}", None), "Replayer");
+        assert_eq!(f("..\\{game}/{time}: a?", None), "..osu!18-05-09 a");
+        assert_eq!(f("???", None), "Replay_2026-12-31_18-05-09");
+        assert_eq!(file_name("{game}", "{date}", None, ["a", "b"]), "{date}");
     }
 }
