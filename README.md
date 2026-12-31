@@ -1,6 +1,6 @@
 # Replayer
 
-Replayer is an instant replay app for Windows. It keeps the last 2 minutes of your screen and audio in memory, and saves them as a clip when you press a shortcut. You can set the length to anything from 15 seconds to 20 minutes.
+Replayer is an instant replay app for Windows. When something good happens, press a shortcut to save the last few moments of your screen and audio as a clip. You choose how far back a clip goes, from 15 seconds to 20 minutes.
 
 Each clip has separate audio tracks. You can change them in Settings. The defaults are:
 
