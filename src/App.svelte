@@ -62,7 +62,16 @@
 </script>
 
 <!-- Never show the browser's own right-click menu. -->
-<svelte:window oncontextmenu={(e) => e.preventDefault()} />
+<!-- Refuse files dropped from outside, or the window would open them. -->
+<svelte:window
+  oncontextmenu={(e) => e.preventDefault()}
+  ondragover={(e) => {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+  }}
+  ondrop={(e) => e.preventDefault()}
+/>
 <ContextMenu />
 
 {#if settings?.firstRun}

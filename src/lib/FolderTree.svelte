@@ -20,13 +20,30 @@
 
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
+  import { api } from './api';
+  import { canDrop, drag, endDrag, parentOf, startDrag } from './drag.svelte';
+  import { showMenu, type MenuItem } from './menu.svelte';
+  import { removeFolder } from './remove';
 
   let {
     clips,
     folders,
     choice,
     onchoose,
-  }: { clips: Clip[]; folders: string[]; choice: Choice; onchoose: (choice: Choice) => void } = $props();
+    onmove,
+    onchange,
+    notify,
+  }: {
+    clips: Clip[];
+    folders: string[];
+    choice: Choice;
+    onchoose: (choice: Choice) => void;
+    /** Clips were dropped on a folder. */
+    onmove: (clips: Clip[], folder: string) => void;
+    /** Reload the folders. */
+    onchange: () => Promise<void>;
+    notify: (text: string, bad?: boolean) => void;
+  } = $props();
 
   const closed = new SvelteSet<string>();
   const loose = $derived(clips.filter((c) => !c.folder).length);
@@ -53,14 +70,126 @@
     return top;
   });
 
+  /** The name box: renaming `path`, or making a folder in `parent` if there is no path. */
+  let editing = $state<{ parent: string; path: string | null; name: string } | null>(null);
+  /** The folder under the pointer during a drag. */
+  let over = $state<string | null>(null);
+
+  function create(parent: string) {
+    closed.delete(parent);
+    editing = { parent, path: null, name: '' };
+  }
+
+  async function finish() {
+    const edit = editing;
+    editing = null; // also stops the blur that follows from saving twice
+    const name = edit?.name.trim();
+    if (!edit || !name) return;
+    if (edit.path !== null) return relocate(edit.path, edit.parent, name);
+    try {
+      await api.createFolder(edit.parent, name);
+    } catch (e) {
+      notify(String(e), true);
+    }
+    await onchange();
+  }
+
+  /** Rename or move a folder, and keep showing it if it was on screen. */
+  async function relocate(from: string, parent: string, name: string) {
+    if (from === (parent ? `${parent}/${name}` : name)) return;
+    const shown = choice; // reloading resets it, because the old folder is gone
+    try {
+      const to = await api.moveFolder(from, parent, name);
+      await onchange();
+      if (shown === from || shown?.startsWith(from + '/')) onchoose(to + shown.slice(from.length));
+    } catch (e) {
+      notify(String(e), true);
+      await onchange();
+    }
+  }
+
+  async function remove(f: Folder) {
+    try {
+      if (!(await removeFolder(f.path, f.count))) return;
+      notify('Folder moved to the Recycle Bin');
+    } catch (e) {
+      notify(String(e), true);
+    }
+    await onchange();
+  }
+
+  function context(e: MouseEvent, f: Folder) {
+    e.stopPropagation();
+    const items: MenuItem[] = [
+      { label: 'New folder inside', run: () => create(f.path) },
+      { label: 'Rename', key: 'F2', run: () => rename(f) },
+    ];
+    if (parentOf(f.path)) items.push({ label: 'Move to top level', run: () => relocate(f.path, '', f.name) });
+    showMenu(e, [...items, { label: 'Delete', danger: true, line: true, run: () => remove(f) }]);
+  }
+
+  function rename(f: Folder) {
+    editing = { parent: parentOf(f.path), path: f.path, name: f.name };
+  }
+
+  function dragover(e: DragEvent, to: string) {
+    if (!drag.clips && drag.folder === null) return; // a file from outside
+    e.stopPropagation();
+    over = canDrop(to) ? to : null;
+    if (over !== null) e.preventDefault();
+  }
+
+  function drop(e: DragEvent, to: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    const { clips, folder } = drag;
+    const ok = canDrop(to);
+    over = null;
+    endDrag();
+    if (!ok) return;
+    if (clips) onmove(clips, to);
+    else if (folder !== null) void relocate(folder, to, folder.split('/').pop()!);
+  }
+
   function toggle(path: string) {
     if (!closed.delete(path)) closed.add(path);
   }
 </script>
 
-{#snippet item(name: string, value: Choice, count: number)}
+{#snippet namebox()}
+  <input
+    class="edit"
+    type="text"
+    maxlength="80"
+    placeholder="Folder name"
+    aria-label="Folder name"
+    spellcheck="false"
+    bind:value={editing!.name}
+    onblur={finish}
+    onkeydown={(e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') void finish();
+      else if (e.key === 'Escape') editing = null;
+    }}
+    {@attach (el) => {
+      el.focus();
+      el.select();
+    }}
+  />
+{/snippet}
+
+{#snippet item(name: string, value: Choice, count: number, f?: Folder)}
   <button
-    class={['quiet name', { on: choice === value }]}
+    class={['quiet name', { on: choice === value, over: value !== null && over === value }]}
+    draggable={!!f}
+    ondragstart={(e) => f && startDrag(e, { folder: f.path }, f.name)}
+    ondragend={endDrag}
+    ondragover={(e) => value !== null && dragover(e, value)}
+    ondrop={(e) => value !== null && drop(e, value)}
+    oncontextmenu={(e) => f && context(e, f)}
+    onkeydown={(e) => {
+      if (f && e.key === 'F2') rename(f);
+    }}
     aria-current={choice === value ? 'true' : undefined}
     title={value || name}
     onclick={() => onchoose(value)}
@@ -81,8 +210,11 @@
   </button>
 {/snippet}
 
-{#snippet list(folders: Folder[])}
+{#snippet list(folders: Folder[], parent: string)}
   <ul>
+    {#if editing?.path === null && editing.parent === parent}
+      <li class="row"><span class="arrow"></span>{@render namebox()}</li>
+    {/if}
     {#each folders as f (f.path)}
       <li>
         <div class="row">
@@ -100,18 +232,29 @@
           {:else}
             <span class="arrow"></span>
           {/if}
-          {@render item(f.name, f.path, f.count)}
+          {#if editing?.path === f.path}{@render namebox()}{:else}{@render item(f.name, f.path, f.count, f)}{/if}
         </div>
-        {#if f.children.length && !closed.has(f.path)}{@render list(f.children)}{/if}
+        {#if !closed.has(f.path)}{@render list(f.children, f.path)}{/if}
       </li>
     {/each}
   </ul>
 {/snippet}
 
-<nav aria-label="Folders">
+<!-- A folder dropped beside the others goes to the top level. -->
+<nav
+  aria-label="Folders"
+  class={{ over: over === '' && drag.folder !== null }}
+  ondragover={(e) => drag.folder !== null && dragover(e, '')}
+  ondragleave={(e) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = null;
+  }}
+  ondrop={(e) => drag.folder !== null && drop(e, '')}
+  oncontextmenu={(e) => showMenu(e, [{ label: 'New folder', run: () => create('') }])}
+>
   <div class="all">{@render item('All clips', null, clips.length)}</div>
-  {@render list(tree)}
-  {#if loose && tree.length}{@render item('Not in a folder', '', loose)}{/if}
+  {@render list(tree, '')}
+  {#if tree.length}{@render item('Not in a folder', '', loose)}{/if}
+  <button class="quiet new" onclick={() => create('')}>+ New folder</button>
 </nav>
 
 <style>
@@ -172,6 +315,23 @@
   .name.on {
     background: var(--raised);
     color: var(--text);
+  }
+  .name.over,
+  nav.over {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .edit {
+    flex: 1;
+    min-height: 32px;
+    padding: 0 6px;
+  }
+  .new {
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 32px;
+    margin-top: 6px;
+    padding: 0 10px;
   }
   .count {
     color: var(--dim);

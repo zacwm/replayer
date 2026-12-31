@@ -2,6 +2,7 @@
   import { api, bytes, heading, totalSize, type Clip } from './api';
   import FolderTree, { inFolder, type Choice } from './FolderTree.svelte';
   import { SvelteSet } from 'svelte/reactivity';
+  import { endDrag, startDrag } from './drag.svelte';
   import { showMenu } from './menu.svelte';
   import { removeClips } from './remove';
   import Thumb from './Thumb.svelte';
@@ -22,7 +23,7 @@
     hotkey: string;
     notify: (text: string, bad?: boolean) => void;
     onopen: (clip: Clip) => void;
-    onchange: () => void;
+    onchange: () => Promise<void>;
   } = $props();
 
   let folder = $state<Choice>(null);
@@ -72,12 +73,15 @@
 
   function context(e: MouseEvent, clip: Clip) {
     const on = selected.has(clip.path);
-    // On a selected clip, delete the whole selection. On any other, just that clip.
+    // On a selected clip, act on the whole selection. On any other, just that clip.
     const targets = on ? chosen : [clip];
     showMenu(e, [
       { label: 'Open', run: () => onopen(clip) },
       { label: on ? 'Deselect' : 'Select', run: () => pick(clip, false) },
       { label: 'Show file', run: () => reveal(clip) },
+      ...(places(targets).length
+        ? [{ label: targets.length > 1 ? `Move ${targets.length} clips to…` : 'Move to…', run: () => moveMenu(e, targets) }]
+        : []),
       {
         label: targets.length > 1 ? `Delete ${targets.length} clips` : 'Delete',
         key: on ? 'Del' : undefined,
@@ -88,8 +92,38 @@
     ]);
   }
 
+  /** Folders these clips could move to. '' is the clips folder itself. */
+  const places = (targets: Clip[]) => ['', ...folders].filter((f) => targets.some((c) => c.folder !== f));
+
+  function moveMenu(e: MouseEvent, targets: Clip[]) {
+    const items = places(targets).map((f) => ({
+      label: f ? f.replaceAll('/', ' / ') : 'Not in a folder',
+      run: () => void move(targets, f),
+    }));
+    const order = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, undefined, { numeric: true });
+    const top = places(targets)[0] === '' ? items.splice(0, 1) : [];
+    showMenu(e, [...items.sort(order), ...top.map((t) => ({ ...t, line: items.length > 0 }))]);
+  }
+
+  async function move(targets: Clip[], to: string) {
+    const where = to ? `"${to.split('/').pop()}"` : 'the clips folder';
+    try {
+      await api.moveClips(targets.map((c) => c.path), to);
+      notify(`${targets.length === 1 ? 'Clip' : `${targets.length} clips`} moved to ${where}`);
+      selected.clear();
+    } catch (e) {
+      notify(String(e), true);
+    }
+    await onchange();
+  }
+
+  function dragClip(e: DragEvent, clip: Clip) {
+    const targets = selected.has(clip.path) ? chosen : [clip];
+    startDrag(e, { clips: targets }, targets.length === 1 ? clip.name : `${targets.length} clips`);
+  }
+
   function key(e: KeyboardEvent) {
-    if (!visible || (e.target as HTMLElement).matches('input[type=search]')) return;
+    if (!visible || (e.target as HTMLElement).matches('input:not([type=checkbox])')) return;
     if (e.key === 'Escape') selected.clear();
     else if (e.key === 'Delete' && selecting) void remove(chosen);
     else if (e.ctrlKey && e.key.toLowerCase() === 'a') shown.forEach((c) => selected.add(c.path));
@@ -137,16 +171,19 @@
 <svelte:window onkeydown={key} />
 
 <div class="page">
-  <FolderTree clips={clips ?? []} {folders} choice={active} onchoose={choose} />
+  <FolderTree clips={clips ?? []} {folders} choice={active} onchoose={choose} onmove={move} {onchange} {notify} />
   <div class="list">
     <header>
       {#if selecting}
-        <h1 class="num">{chosen.length} selected</h1>
-        <span class="dim num">{totalSize(chosen)}<span class="of">{' of '}{totalSize(shown)}</span></span>
+        <div class="picked">
+          <h1 class="num">{chosen.length} selected</h1>
+          <span class="dim num">{totalSize(chosen)}<span class="wide">{' of '}{totalSize(shown)}</span></span>
+        </div>
         <span class="gap"></span>
         <button class="quiet" onclick={() => shown.forEach((c) => selected.add(c.path))} disabled={chosen.length === shown.length}>
-          Select all {shown.length}
+          Select all <span class="wide num">{shown.length}</span>
         </button>
+        {#if places(chosen).length}<button class="quiet" onclick={(e) => moveMenu(e, chosen)}>Move to…</button>{/if}
         <button class="quiet" onclick={() => selected.clear()}>Cancel</button>
         <button class="danger" onclick={() => remove(chosen)}>Delete {chosen.length}</button>
       {:else}
@@ -173,7 +210,13 @@
         <h2>{d.label}</h2>
         <div class="grid">
           {#each d.clips as clip (clip.path)}
-            <article class={{ on: selected.has(clip.path), selecting }} oncontextmenu={(e) => context(e, clip)}>
+            <article
+              class={{ on: selected.has(clip.path), selecting }}
+              draggable="true"
+              ondragstart={(e) => dragClip(e, clip)}
+              ondragend={endDrag}
+              oncontextmenu={(e) => context(e, clip)}
+            >
               <button class="open" onclick={(e) => click(e, clip)} aria-label="{selecting ? 'Select' : 'Open'} {clip.name}">
                 <Thumb {clip} />
               </button>
@@ -221,11 +264,6 @@
     min-height: 0;
     container-type: inline-size;
   }
-  @container (max-width: 560px) {
-    .of {
-      display: none;
-    }
-  }
   header {
     display: flex;
     align-items: center;
@@ -235,6 +273,12 @@
   }
   header > * {
     white-space: nowrap;
+  }
+  .picked {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
   }
   header h1 {
     overflow: hidden;
@@ -251,6 +295,27 @@
   }
   .gap {
     flex: 1;
+  }
+  /* The smallest window. The header keeps its height, so clips don't move as you select them. */
+  @container (max-width: 560px) {
+    .wide {
+      display: none;
+    }
+    .picked {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      line-height: 17px;
+    }
+    .picked h1 {
+      font-size: 15px;
+    }
+    .picked > span {
+      font-size: 12px;
+    }
+    .picked ~ button {
+      padding: 0 9px;
+    }
   }
   .scroll {
     flex: 1;

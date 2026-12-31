@@ -86,7 +86,7 @@ fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Library) {
         if meta.is_dir() {
             // Hidden system folders, such as the Recycle Bin if the clips folder is a whole drive.
             let system = meta.file_attributes() & 6 == 6;
-            if depth < 8 && !system {
+            if (depth as usize) < DEPTH && !system {
                 out.folders.push(relative(root, &path));
                 scan(root, &path, depth + 1, out);
             }
@@ -104,6 +104,89 @@ fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Library) {
             path,
         });
     }
+}
+
+/// How many folders deep `list` looks.
+const DEPTH: usize = 8;
+
+/// The full path of an existing folder, given the way `Clip::folder` is written.
+fn folder_path(root: &Path, folder: &str) -> Result<PathBuf> {
+    let inside = Path::new(folder).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+    let path = if folder.is_empty() { root.to_path_buf() } else { root.join(folder) };
+    if !inside || !path.is_dir() {
+        bail!("The folder \"{folder}\" no longer exists");
+    }
+    Ok(path)
+}
+
+/// Where a folder called `name` would go inside `parent`.
+fn place(root: &Path, parent: &str, name: &str) -> Result<PathBuf> {
+    let name = crate::game::clean(name, 80).context("Windows doesn't allow that folder name")?;
+    if parent.split('/').filter(|p| !p.is_empty()).count() >= DEPTH {
+        bail!("Folders can only go {DEPTH} levels deep");
+    }
+    Ok(folder_path(root, parent)?.join(name))
+}
+
+/// Make a folder and return its path, written like `Clip::folder`.
+pub fn create_folder(root: &Path, parent: &str, name: &str) -> Result<String> {
+    std::fs::create_dir_all(root).with_context(|| format!("Can't create {}", root.display()))?;
+    let path = place(root, parent, name)?;
+    if path.exists() {
+        bail!("\"{}\" already exists there", path.file_name().unwrap_or_default().display());
+    }
+    std::fs::create_dir(&path).context("Can't create the folder")?;
+    Ok(relative(root, &path))
+}
+
+/// Move a folder into `parent` and call it `name`. Returns its new path.
+pub fn move_folder(root: &Path, folder: &str, parent: &str, name: &str) -> Result<String> {
+    if folder.is_empty() {
+        bail!("The clips folder itself can't be moved here");
+    }
+    let (from, to) = (folder_path(root, folder)?, place(root, parent, name)?);
+    if folder_path(root, parent)?.canonicalize()?.starts_with(from.canonicalize()?) {
+        bail!("A folder can't go inside itself");
+    }
+    // The same folder "exists" when only the capitals change.
+    if to.exists() && !same_file(&from, &to) {
+        bail!("\"{}\" already exists there", to.file_name().unwrap_or_default().display());
+    }
+    std::fs::rename(&from, &to).context("Can't move the folder. Something inside it may be open")?;
+    Ok(relative(root, &to))
+}
+
+/// Move clips into a folder. A clip gets a number if its name is taken, so nothing is replaced.
+pub fn move_clips(root: &Path, paths: &[PathBuf], folder: &str) -> Result<()> {
+    let dir = folder_path(root, folder)?;
+    let errors: Vec<_> = paths.iter().filter_map(|p| move_clip(root, p, &dir).err()).collect();
+    match errors.first() {
+        None => Ok(()),
+        Some(e) if paths.len() == 1 => bail!("{e:#}"),
+        Some(e) => bail!("{} of {} clips could not be moved: {e:#}", errors.len(), paths.len()),
+    }
+}
+
+fn move_clip(root: &Path, path: &Path, dir: &Path) -> Result<()> {
+    let full = path.canonicalize().with_context(|| format!("{} no longer exists", path.display()))?;
+    if !full.starts_with(root.canonicalize()?) || !full.is_file() {
+        bail!("That file is not in the clips folder");
+    }
+    if full.parent() == Some(dir.canonicalize()?.as_path()) {
+        return Ok(());
+    }
+    let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+    let to = crate::engine::free_path(dir, &part(path.file_stem()), &part(path.extension()));
+    std::fs::rename(path, to).with_context(|| format!("Can't move {}", part(path.file_name())))
+}
+
+/// Move a folder and everything in it to the Recycle Bin.
+pub fn recycle_folder(root: &Path, folder: &str) -> Result<()> {
+    let path = folder_path(root, folder)?;
+    if same_file(&path, root) {
+        bail!("The clips folder itself can't be deleted here");
+    }
+    recycle(&path, root)
 }
 
 fn modified(m: &std::fs::Metadata) -> u64 {
@@ -470,7 +553,13 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// Move clips to the Recycle Bin. One that fails doesn't stop the rest.
 pub fn recycle_all(paths: &[PathBuf], root: &Path) -> Result<()> {
-    let errors: Vec<_> = paths.iter().filter_map(|p| recycle(p, root).err()).collect();
+    let one = |p: &PathBuf| {
+        if !p.is_file() {
+            bail!("{} no longer exists", p.display());
+        }
+        recycle(p, root)
+    };
+    let errors: Vec<_> = paths.iter().filter_map(|p| one(p).err()).collect();
     match errors.first() {
         None => Ok(()),
         Some(e) if paths.len() == 1 => bail!("{e:#}"),
@@ -481,8 +570,8 @@ pub fn recycle_all(paths: &[PathBuf], root: &Path) -> Result<()> {
 fn recycle(path: &Path, root: &Path) -> Result<()> {
     use windows::Win32::UI::Shell::*;
     let (full, root) = (path.canonicalize()?, root.canonicalize()?);
-    if !full.starts_with(&root) || !full.is_file() {
-        bail!("That file is not in the clips folder");
+    if !full.starts_with(&root) || full == root {
+        bail!("That is not in the clips folder");
     }
     // The list must end with two zeros.
     let mut from = crate::winutil::wide(&path.to_string_lossy());
@@ -496,7 +585,7 @@ fn recycle(path: &Path, root: &Path) -> Result<()> {
     };
     let code = unsafe { SHFileOperationW(&mut op) };
     if code != 0 || op.fAnyOperationsAborted.as_bool() {
-        bail!("Windows could not move the clip to the Recycle Bin");
+        bail!("Windows could not move it to the Recycle Bin");
     }
     Ok(())
 }
@@ -534,6 +623,41 @@ mod tests {
         let b = export_with(&[2.0], true, false);
         assert!(!b.contains("amix") && b.contains("-filter_complex [0:a:0]volume=2.000[a0] -map [a0]"), "{b}");
         assert_eq!(export_with(&[], true, true), "");
+    }
+
+    #[test]
+    fn folders_can_be_managed_without_losing_clips() {
+        let base = std::env::temp_dir().join(format!("replayer-test-{}", std::process::id()));
+        let root = base.join("clips");
+        assert_eq!(create_folder(&root, "", "Games").unwrap(), "Games");
+        assert_eq!(create_folder(&root, "Games", " osu?! ").unwrap(), "Games/osu!");
+        assert!(create_folder(&root, "", "games").is_err(), "already there");
+        assert!(create_folder(&root, "..", "out").is_err() && create_folder(&root, "", "???").is_err());
+        assert_eq!(create_folder(&root, "", "..\\out").unwrap(), "..out");
+
+        let write = |p: &str, text: &str| std::fs::write(root.join(p), text).unwrap();
+        write("a.mp4", "first");
+        write("Games/a.mp4", "second");
+        std::fs::write(base.join("outside.mp4"), "x").unwrap();
+        move_clips(&root, &[root.join("a.mp4"), root.join("Games/a.mp4")], "Games").unwrap();
+        let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        assert_eq!((read("Games/a.mp4"), read("Games/a (2).mp4")), ("second".into(), "first".into()));
+        assert!(move_clips(&root, &[base.join("outside.mp4")], "Games").is_err());
+        assert!(move_clips(&root, &[root.join("Games/a.mp4")], "Gone").is_err());
+
+        assert!(move_folder(&root, "Games", "Games/osu!", "Games").is_err(), "inside itself");
+        assert!(move_folder(&root, "Games", "Games", "x").is_err() && move_folder(&root, "", "", "x").is_err());
+        assert!(move_folder(&root, "Games", "", "..out").is_err(), "taken");
+        assert_eq!(move_folder(&root, "Games", "", "GAMES").unwrap(), "GAMES");
+        assert_eq!(move_folder(&root, "GAMES/osu!", "", "osu!").unwrap(), "osu!");
+        assert_eq!(move_folder(&root, "GAMES", "osu!", "Old").unwrap(), "osu!/Old");
+        assert!(recycle_folder(&root, "").is_err() && recycle_folder(&root, "../clips").is_err());
+
+        let mut found = list(&root);
+        found.folders.sort();
+        assert_eq!(found.folders, ["..out", "osu!", "osu!/Old"]);
+        assert_eq!(found.clips.iter().filter(|c| c.folder == "osu!/Old").count(), 2);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

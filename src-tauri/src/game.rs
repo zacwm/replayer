@@ -90,7 +90,7 @@ pub fn file_name(format: &str, game: &str, exe: Option<&str>, now: [&str; 2]) ->
 }
 
 /// Remove what Windows doesn't allow in a file name. `None` if nothing usable is left.
-fn clean(name: &str, max: usize) -> Option<String> {
+pub fn clean(name: &str, max: usize) -> Option<String> {
     let clean: String = name
         .chars()
         .filter(|c| !c.is_control() && !r#"<>:"/\|?*™®©"#.contains(*c))

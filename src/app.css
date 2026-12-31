@@ -146,3 +146,17 @@ input[type='checkbox'] {
   border-radius: 5px;
   border: 2px solid var(--bg);
 }
+.drag-label {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  max-width: 260px;
+  padding: 5px 12px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

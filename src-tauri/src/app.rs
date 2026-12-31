@@ -222,6 +222,26 @@ async fn delete_clips(handle: AppHandle, paths: Vec<PathBuf>) -> Reply<()> {
 }
 
 #[tauri::command]
+async fn create_folder(handle: AppHandle, parent: String, name: String) -> Reply<String> {
+    blocking(move || clips::create_folder(&handle.state::<App>().engine.config().clips_dir, &parent, &name)).await
+}
+
+#[tauri::command]
+async fn move_folder(handle: AppHandle, folder: String, parent: String, name: String) -> Reply<String> {
+    blocking(move || clips::move_folder(&handle.state::<App>().engine.config().clips_dir, &folder, &parent, &name)).await
+}
+
+#[tauri::command]
+async fn delete_folder(handle: AppHandle, folder: String) -> Reply<()> {
+    blocking(move || clips::recycle_folder(&handle.state::<App>().engine.config().clips_dir, &folder)).await
+}
+
+#[tauri::command]
+async fn move_clips(handle: AppHandle, paths: Vec<PathBuf>, folder: String) -> Reply<()> {
+    blocking(move || clips::move_clips(&handle.state::<App>().engine.config().clips_dir, &paths, &folder)).await
+}
+
+#[tauri::command]
 fn reveal_clip(path: PathBuf) -> Reply<()> {
     clips::reveal(&path).map_err(text)
 }
@@ -359,6 +379,8 @@ fn show_window(handle: &AppHandle) {
             return;
         }
         let window = WebviewWindowBuilder::new(&handle, "main", WebviewUrl::App("index.html".into()))
+            // Tauri's own handler for dropped files stops the page from using drag and drop.
+            .disable_drag_drop_handler()
             .title("Replayer")
             .inner_size(1240.0, 820.0)
             .min_inner_size(920.0, 620.0)
@@ -445,6 +467,10 @@ pub fn run() {
             export_clip,
             cancel_export,
             delete_clips,
+            create_folder,
+            move_folder,
+            delete_folder,
+            move_clips,
             reveal_clip,
             update_state,
             check_update,
