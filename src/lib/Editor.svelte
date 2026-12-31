@@ -2,7 +2,7 @@
   import { listen } from '@tauri-apps/api/event';
   import { save } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
-  import { api, bytes, clock, fileUrl, type Clip, type OpenClip } from './api';
+  import { api, bytes, clock, fileUrl, heading, type Clip, type OpenClip } from './api';
   import { TrackPlayer } from './player';
   import { removeClips } from './remove';
   import Wave from './Wave.svelte';
@@ -214,7 +214,7 @@
   <header>
     <button class="quiet" onclick={onclose}>← Clips</button>
     <div class="title">
-      <h1>{clip.folder || clip.name}</h1>
+      <h1>{heading(clip)}</h1>
       <span class="dim num">{clip.name} · {bytes(clip.size)}{info?.exe ? ` · ${info.exe}` : ''}</span>
     </div>
     <button class="quiet" onclick={() => api.reveal(clip.path)}>Show file</button>

@@ -67,9 +67,16 @@ export interface Status {
 export interface Clip {
   path: string;
   name: string;
+  /** Relative to the clips folder, such as "Games/Minecraft". Empty for none. */
   folder: string;
   size: number;
   modified: number;
+}
+
+export interface Library {
+  clips: Clip[];
+  /** Every folder, empty ones too, written like `Clip.folder`. */
+  folders: string[];
 }
 
 export interface OpenClip {
@@ -109,7 +116,7 @@ export const api = {
   recordHotkey: () => invoke<{ hotkey: Hotkey; label: string } | null>('record_hotkey'),
   setEnabled: (on: boolean) => invoke<void>('set_enabled', { on }),
   saveReplay: () => invoke<void>('save_replay'),
-  clips: () => invoke<Clip[]>('list_clips'),
+  clips: () => invoke<Library>('list_clips'),
   meta: (path: string) => invoke<{ duration: number; thumb: string }>('clip_meta', { path }),
   open: (path: string) => invoke<OpenClip>('open_clip', { path }),
   pcm: (key: string, track: number, start: number, count: number) =>
@@ -124,6 +131,9 @@ export const api = {
 };
 
 export const fileUrl = convertFileSrc;
+
+/** What to call a clip: its innermost folder, or its file name if it has none. */
+export const heading = (clip: Clip) => clip.folder.split('/').pop() || clip.name;
 
 export function clock(seconds: number, precise = false): string {
   const s = Math.max(0, seconds);

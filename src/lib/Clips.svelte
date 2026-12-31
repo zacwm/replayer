@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, bytes, totalSize, type Clip } from './api';
+  import { api, bytes, heading, totalSize, type Clip } from './api';
+  import FolderTree, { inFolder, type Choice } from './FolderTree.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { showMenu } from './menu.svelte';
   import { removeClips } from './remove';
@@ -8,6 +9,7 @@
   let {
     active: visible,
     clips,
+    folders,
     hotkey,
     notify,
     onopen,
@@ -16,26 +18,23 @@
     /** False while a clip or the settings cover the list. */
     active: boolean;
     clips: Clip[] | null;
+    folders: string[];
     hotkey: string;
     notify: (text: string, bad?: boolean) => void;
     onopen: (clip: Clip) => void;
     onchange: () => void;
   } = $props();
 
-  let folder = $state<string | null>(null);
+  let folder = $state<Choice>(null);
+  let scroller = $state<HTMLElement>();
   let search = $state('');
 
-  const folders = $derived.by(() => {
-    const count = new Map<string, number>();
-    for (const c of clips ?? []) count.set(c.folder, (count.get(c.folder) ?? 0) + 1);
-    return [...count].sort((a, b) => b[1] - a[1]);
-  });
-  // A folder's last clip may be deleted while it is selected.
-  const active = $derived(folders.some(([f]) => f === folder) ? folder : null);
+  // The chosen folder may be deleted in Explorer.
+  const active = $derived(folder && !folders.includes(folder) ? null : folder);
   const shown = $derived(
     (clips ?? []).filter(
       (c) =>
-        (active === null || c.folder === active) &&
+        inFolder(c, active) &&
         `${c.folder} ${c.name}`.toLowerCase().includes(search.trim().toLowerCase()),
     ),
   );
@@ -45,6 +44,11 @@
   const selecting = $derived(chosen.length > 0);
   let last: string | null = null;
   let deleting = false;
+
+  function choose(to: Choice) {
+    folder = to;
+    if (scroller) scroller.scrollTop = 0;
+  }
 
   function pick(clip: Clip, range: boolean) {
     const from = shown.findIndex((c) => c.path === last);
@@ -133,89 +137,94 @@
 <svelte:window onkeydown={key} />
 
 <div class="page">
-  <header>
-    {#if selecting}
-      <h1 class="num">{chosen.length} selected</h1>
-      <span class="dim num">{totalSize(chosen)} of {totalSize(shown)}</span>
-      <span class="gap"></span>
-      <button class="quiet" onclick={() => shown.forEach((c) => selected.add(c.path))} disabled={chosen.length === shown.length}>
-        Select all {shown.length}
-      </button>
-      <button class="quiet" onclick={() => selected.clear()}>Cancel</button>
-      <button class="danger" onclick={() => remove(chosen)}>Delete {chosen.length}</button>
-    {:else}
-      <h1>Clips</h1>
-      {#if shown.length}
-        <span class="dim num">{shown.length} {shown.length === 1 ? 'clip' : 'clips'} · {totalSize(shown)}</span>
-      {/if}
-      <span class="gap"></span>
-      <input type="search" placeholder="Search clips" aria-label="Search clips" bind:value={search} />
-    {/if}
-  </header>
-  {#if folders.length > 1}
-    <div class="chips">
-      <button class={{ on: active === null }} onclick={() => (folder = null)}>All <span>{clips?.length}</span></button>
-      {#each folders as [name, count]}
-        <button class={{ on: active === name }} onclick={() => (folder = name)}>
-          {name || 'Unsorted'} <span>{count}</span>
+  <FolderTree clips={clips ?? []} {folders} choice={active} onchoose={choose} />
+  <div class="list">
+    <header>
+      {#if selecting}
+        <h1 class="num">{chosen.length} selected</h1>
+        <span class="dim num">{totalSize(chosen)}<span class="of">{' of '}{totalSize(shown)}</span></span>
+        <span class="gap"></span>
+        <button class="quiet" onclick={() => shown.forEach((c) => selected.add(c.path))} disabled={chosen.length === shown.length}>
+          Select all {shown.length}
         </button>
+        <button class="quiet" onclick={() => selected.clear()}>Cancel</button>
+        <button class="danger" onclick={() => remove(chosen)}>Delete {chosen.length}</button>
+      {:else}
+        <h1 title={active}>{active === null ? 'All clips' : active.split('/').pop() || 'Not in a folder'}</h1>
+        {#if shown.length}
+          <span class="dim num">{shown.length} {shown.length === 1 ? 'clip' : 'clips'} · {totalSize(shown)}</span>
+        {/if}
+        <span class="gap"></span>
+        <input type="search" placeholder="Search clips" aria-label="Search clips" bind:value={search} />
+      {/if}
+    </header>
+    <div class="scroll" bind:this={scroller}>
+      {#if clips === null}
+        <p class="empty dim">Loading clips…</p>
+      {:else if clips.length === 0}
+        <div class="empty">
+          <h2>No clips yet</h2>
+          <p class="dim">Press {hotkey || 'your shortcut'} to save one.</p>
+        </div>
+      {:else if shown.length === 0}
+        <p class="empty dim">{search.trim() ? `No clips match "${search}".` : 'No clips here.'}</p>
+      {/if}
+      {#each days as d (d.label)}
+        <h2>{d.label}</h2>
+        <div class="grid">
+          {#each d.clips as clip (clip.path)}
+            <article class={{ on: selected.has(clip.path), selecting }} oncontextmenu={(e) => context(e, clip)}>
+              <button class="open" onclick={(e) => click(e, clip)} aria-label="{selecting ? 'Select' : 'Open'} {clip.name}">
+                <Thumb {clip} />
+              </button>
+              <label class="pick" title="Select (Shift-click for a range)">
+                <input
+                  type="checkbox"
+                  checked={selected.has(clip.path)}
+                  aria-label="Select {clip.name}"
+                  onclick={(e) => {
+                    e.preventDefault();
+                    // Let the browser finish its own click handling before we set the box.
+                    const range = e.shiftKey;
+                    setTimeout(() => pick(clip, range));
+                  }}
+                />
+              </label>
+              <div class="row">
+                <div class="about">
+                  <strong title={clip.name}>{heading(clip)}</strong>
+                  <span class="dim num">{time(clip.modified)} · {bytes(clip.size)}</span>
+                </div>
+                <div class="actions">
+                  <button class="quiet" onclick={() => reveal(clip)}>Show file</button>
+                  <button class="quiet" onclick={() => remove([clip])}>Delete</button>
+                </div>
+              </div>
+            </article>
+          {/each}
+        </div>
       {/each}
     </div>
-  {/if}
-  <div class="scroll">
-    {#if clips === null}
-      <p class="empty dim">Loading clips…</p>
-    {:else if clips.length === 0}
-      <div class="empty">
-        <h2>No clips yet</h2>
-        <p class="dim">Press {hotkey || 'your shortcut'} to save one.</p>
-      </div>
-    {:else if shown.length === 0}
-      <p class="empty dim">No clips match "{search}".</p>
-    {/if}
-    {#each days as d (d.label)}
-      <h2>{d.label}</h2>
-      <div class="grid">
-        {#each d.clips as clip (clip.path)}
-          <article class={{ on: selected.has(clip.path), selecting }} oncontextmenu={(e) => context(e, clip)}>
-            <button class="open" onclick={(e) => click(e, clip)} aria-label="{selecting ? 'Select' : 'Open'} {clip.name}">
-              <Thumb {clip} />
-            </button>
-            <label class="pick" title="Select (Shift-click for a range)">
-              <input
-                type="checkbox"
-                checked={selected.has(clip.path)}
-                aria-label="Select {clip.name}"
-                onclick={(e) => {
-                  e.preventDefault();
-                  // Let the browser finish its own click handling before we set the box.
-                  const range = e.shiftKey;
-                  setTimeout(() => pick(clip, range));
-                }}
-              />
-            </label>
-            <div class="row">
-              <div class="about">
-                <strong title={clip.name}>{clip.folder || clip.name}</strong>
-                <span class="dim num">{time(clip.modified)} · {bytes(clip.size)}</span>
-              </div>
-              <div class="actions">
-                <button class="quiet" onclick={() => reveal(clip)}>Show file</button>
-                <button class="quiet" onclick={() => remove([clip])}>Delete</button>
-              </div>
-            </div>
-          </article>
-        {/each}
-      </div>
-    {/each}
   </div>
 </div>
 
 <style>
   .page {
+    display: grid;
+    height: 100%;
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .list {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    container-type: inline-size;
+  }
+  @container (max-width: 560px) {
+    .of {
+      display: none;
+    }
   }
   header {
     display: flex;
@@ -224,36 +233,24 @@
     min-height: 68px;
     padding: 20px 24px 14px;
   }
+  header > * {
+    white-space: nowrap;
+  }
+  header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  header .num,
+  header button {
+    flex: none;
+  }
   header input {
-    width: 240px;
+    /* Grows to 240px if there is room, but never at the cost of the title. */
+    flex: 1000 0 130px;
+    max-width: 240px;
   }
   .gap {
     flex: 1;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 0 24px 12px;
-    max-height: 92px;
-    overflow: auto;
-  }
-  .chips button {
-    min-height: 28px;
-    padding: 0 12px;
-    border-radius: 14px;
-    font-size: 13px;
-  }
-  .chips span {
-    color: var(--dim);
-  }
-  .chips .on {
-    background: var(--text);
-    border-color: var(--text);
-    color: var(--bg);
-  }
-  .chips .on span {
-    color: #555b68;
   }
   .scroll {
     flex: 1;
@@ -265,7 +262,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 18px 16px;
   }
   article {

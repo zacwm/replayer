@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::os::windows::process::CommandExt;
+use std::os::windows::{fs::MetadataExt, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::UNIX_EPOCH;
@@ -52,26 +52,42 @@ fn last_line(b: &[u8]) -> String {
 pub struct Clip {
     pub path: PathBuf,
     pub name: String,
-    /// The game, taken from the subfolder.
+    /// Relative to the clips folder, with "/" between levels. Empty for clips outside any folder.
     pub folder: String,
     pub size: u64,
     /// Milliseconds since 1970.
     pub modified: u64,
 }
 
-pub fn list(root: &Path) -> Vec<Clip> {
-    let mut out = Vec::new();
+#[derive(Default, Serialize)]
+pub struct Library {
+    /// Newest first.
+    pub clips: Vec<Clip>,
+    /// Every folder inside the clips folder, empty ones too, written like `Clip::folder`.
+    pub folders: Vec<String>,
+}
+
+pub fn list(root: &Path) -> Library {
+    let mut out = Library::default();
     scan(root, root, 0, &mut out);
-    out.sort_by_key(|c| std::cmp::Reverse(c.modified));
+    out.clips.sort_by_key(|c| std::cmp::Reverse(c.modified));
     out
 }
 
-fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Clip>) {
+fn relative(root: &Path, dir: &Path) -> String {
+    let levels = dir.strip_prefix(root).unwrap_or(Path::new("")).iter();
+    levels.map(|l| l.to_string_lossy()).collect::<Vec<_>>().join("/")
+}
+
+fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Library) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
         let (path, Ok(meta)) = (e.path(), e.metadata()) else { continue };
         if meta.is_dir() {
-            if depth < 3 {
+            // Hidden system folders, such as the Recycle Bin if the clips folder is a whole drive.
+            let system = meta.file_attributes() & 6 == 6;
+            if depth < 8 && !system {
+                out.folders.push(relative(root, &path));
                 scan(root, &path, depth + 1, out);
             }
             continue;
@@ -80,14 +96,9 @@ fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Clip>) {
         if !VIDEO_EXTENSIONS.contains(&ext.as_str()) {
             continue;
         }
-        let folder = if dir == root {
-            String::new()
-        } else {
-            dir.file_name().unwrap_or_default().to_string_lossy().into_owned()
-        };
-        out.push(Clip {
+        out.clips.push(Clip {
             name: path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
-            folder,
+            folder: relative(root, dir),
             size: meta.len(),
             modified: modified(&meta),
             path,

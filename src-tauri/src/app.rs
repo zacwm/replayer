@@ -160,7 +160,7 @@ fn save_replay(handle: AppHandle) {
 }
 
 #[tauri::command]
-async fn list_clips(handle: AppHandle) -> Reply<Vec<clips::Clip>> {
+async fn list_clips(handle: AppHandle) -> Reply<clips::Library> {
     blocking(move || Ok(clips::list(&handle.state::<App>().engine.config().clips_dir))).await
 }
 

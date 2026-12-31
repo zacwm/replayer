@@ -13,6 +13,7 @@
 
   let page = $state<'clips' | 'settings'>('clips');
   let clips = $state<Clip[] | null>(null);
+  let folders = $state<string[]>([]);
   let open = $state<Clip | null>(null);
   let settings = $state<Settings | null>(null);
   let toast = $state<{ text: string; bad: boolean } | null>(null);
@@ -27,7 +28,7 @@
 
   async function refresh() {
     try {
-      clips = await api.clips();
+      ({ clips, folders } = await api.clips());
     } catch (e) {
       notify(String(e), true);
     }
@@ -99,7 +100,7 @@
   <main>
     <!-- Hidden rather than removed, so it keeps its scroll position, filter and search. -->
     <div class={['layer', { hidden: !listShown }]} inert={!listShown}>
-      <Clips active={listShown} {clips} hotkey={settings?.hotkeyLabel ?? ''} {notify} onopen={(c) => (open = c)} onchange={refresh} />
+      <Clips active={listShown} {clips} {folders} hotkey={settings?.hotkeyLabel ?? ''} {notify} onopen={(c) => (open = c)} onchange={refresh} />
     </div>
     {#if open}
       <div class="layer">
