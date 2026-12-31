@@ -1,3 +1,5 @@
+![Replayer, showing saved clips sorted by day](docs/cover.png)
+
 # Replayer
 
 Replayer is an instant replay app for Windows. When something good happens, press a shortcut to save the last few moments of your screen and audio as a clip. You choose how far back a clip goes, from 15 seconds to 20 minutes.
