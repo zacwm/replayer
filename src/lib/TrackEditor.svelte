@@ -29,7 +29,7 @@
   <header>
     <input type="text" class="title" bind:value={track.name} aria-label="Track name" />
     <label title="Recording volume">
-      <span class="dim">Volume</span>
+      <span class="dim word">Volume</span>
       <input type="range" min="0" max="2" step="0.05" bind:value={track.volume} />
       <output class="num">{Math.round(track.volume * 100)}%</output>
     </label>
@@ -79,6 +79,7 @@
   article {
     width: 100%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     padding: 12px 12px 8px 14px;
     border: 1px solid var(--line);
@@ -121,5 +122,11 @@
     min-height: 28px;
     padding: 0 8px;
     font-size: 13px;
+  }
+  /* The smallest window has no room for the word next to the slider. */
+  @container (max-width: 560px) {
+    .word {
+      display: none;
+    }
   }
 </style>

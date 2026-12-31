@@ -1,10 +1,27 @@
+<script module lang="ts">
+  // To add a page, name it here and draw it in the list of pages below.
+  const pages = {
+    replay: 'Replay',
+    audio: 'Audio tracks',
+    video: 'Video',
+    folders: 'Folders',
+    updates: 'Updates',
+  };
+  type Page = keyof typeof pages;
+
+  // Kept while the app is open, so Settings reopens on the page you left.
+  let page = $state<Page>('replay');
+</script>
+
 <script lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
-  import { api, bytes, clock, type Codec, type Devices, type Settings } from './api';
-  import HotkeyButton from './HotkeyButton.svelte';
-  import TrackEditor from './TrackEditor.svelte';
-  import { checkForUpdate, installUpdate, updates } from './updates.svelte';
+  import { api, type Devices, type Settings } from './api';
+  import Audio from './settings/Audio.svelte';
+  import Folders from './settings/Folders.svelte';
+  import Replay from './settings/Replay.svelte';
+  import Updates from './settings/Updates.svelte';
+  import Video from './settings/Video.svelte';
+  import { updates } from './updates.svelte';
 
   let {
     settings,
@@ -12,7 +29,7 @@
     onsaved,
   }: { settings: Settings; notify: (text: string, bad?: boolean) => void; onsaved: () => Promise<void> } = $props();
 
-  // Edit a copy, so nothing changes until Save.
+  // Every page edits this one copy, so nothing changes until Save.
   // svelte-ignore state_referenced_locally
   let draft = $state($state.snapshot(settings.config));
   // svelte-ignore state_referenced_locally
@@ -23,17 +40,14 @@
   let saving = $state(false);
 
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(settings.config));
-  const memory = $derived((draft.bitrateKbps / 8) * 1000 * draft.bufferSecs + draft.tracks.length * 20000 * draft.bufferSecs);
-  const names: Record<Codec, string> = {
-    h264: 'H.264, plays in most apps',
-    hevc: 'HEVC, better quality at the same file size',
-    av1: 'AV1, best quality at the same file size',
-  };
-  const screen = $derived(devices.monitors.find((m) => m.id === draft.monitor) ?? devices.monitors.find((m) => m.primary));
-  const heights = $derived([2160, 1440, 1080, 720].filter((h) => h < (screen?.height ?? 0) || h === draft.height));
 
-  const load = async () => (devices = await api.devices(draft.monitor));
-  onMount(() => void load().catch((e) => notify(String(e), true)));
+  function loadDevices() {
+    api.devices(draft.monitor).then(
+      (d) => (devices = d),
+      (e) => notify(String(e), true),
+    );
+  }
+  onMount(loadDevices);
 
   async function save() {
     saving = true;
@@ -52,159 +66,35 @@
     draft = $state.snapshot(settings.config);
     label = settings.hotkeyLabel;
   }
-  async function browse() {
-    const dir = await open({ directory: true, defaultPath: draft.clipsDir, title: 'Choose where clips are saved' });
-    if (dir) draft.clipsDir = dir;
-  }
-  async function toggleAutostart() {
-    try {
-      await api.setAutostart(autostart);
-    } catch (e) {
-      autostart = !autostart;
-      notify(String(e), true);
-    }
-  }
-  function move(i: number, by: number) {
-    const [t] = draft.tracks.splice(i, 1);
-    draft.tracks.splice(i + by, 0, t);
-  }
 </script>
 
 <div class="page">
-  <div class="scroll">
-    <h1>Settings</h1>
-
-    <section>
-      <h2>Replay</h2>
-      <label class="field">
-        <span>Length</span>
-        <div class="slide">
-          <input type="range" min="15" max="1200" step="5" bind:value={draft.bufferSecs} />
-          <output class="num">{clock(draft.bufferSecs)}</output>
-        </div>
-      </label>
-      <div class="field">
-        <span>Shortcut</span>
-        <div><HotkeyButton bind:hotkey={draft.hotkey} bind:label /></div>
-      </div>
-      <div class="field">
-        <span>Save clips to</span>
-        <div class="path">
-          <input type="text" bind:value={draft.clipsDir} spellcheck="false" aria-label="Clips folder" />
-          <button onclick={browse}>Browse</button>
-        </div>
-      </div>
-      <label class="check"><input type="checkbox" bind:checked={draft.clearAfterSave} /> Clear the replay after each save, so clips don't overlap</label>
-      <label class="check"><input type="checkbox" bind:checked={draft.playSound} /> Play a sound when a clip is saved</label>
-      <label class="check"><input type="checkbox" bind:checked={autostart} onchange={toggleAutostart} /> Start with Windows, in the tray</label>
-    </section>
-
-    <section>
-      <h2>Audio tracks</h2>
-      <p class="dim">Clips keep these tracks separate, so you can change the volume of one or leave it out when you trim.</p>
-      {#each draft.tracks as _, i}
-        <TrackEditor
-          bind:track={draft.tracks[i]}
-          index={i}
-          count={draft.tracks.length}
-          {devices}
-          onmove={(by) => move(i, by)}
-          onremove={() => draft.tracks.splice(i, 1)}
-        />
-      {/each}
-      <button
-        disabled={draft.tracks.length >= 8}
-        onclick={() => draft.tracks.push({ name: `Track ${draft.tracks.length + 1}`, volume: 1, sources: [{ kind: 'app', apps: [] }] })}
-      >
-        Add track
-      </button>
-    </section>
-
-    <section>
-      <h2>Video</h2>
-      <label class="field">
-        <span>Monitor</span>
-        <select bind:value={draft.monitor} onchange={load}>
-          <option value={null}>Primary monitor</option>
-          {#each devices.monitors as m}
-            <option value={m.id}>{m.name} ({m.width} × {m.height}{m.hdr ? ', HDR' : ''})</option>
-          {/each}
-        </select>
-      </label>
-      <label class="field">
-        <span>Resolution</span>
-        <select bind:value={draft.height}>
-          <option value={null}>Same as monitor{screen ? ` (${screen.height}p)` : ''}</option>
-          {#each heights as h}<option value={h}>{h}p</option>{/each}
-        </select>
-      </label>
-      <label class="field">
-        <span>Frame rate</span>
-        <select bind:value={draft.fps}>
-          {#each [...new Set([30, 60, 120, draft.fps])].sort((a, b) => a - b) as f}<option value={f}>{f} fps</option>{/each}
-        </select>
-      </label>
-      <label class="field">
-        <span>Format</span>
-        <select bind:value={draft.codec}>
-          {#each ['h264', 'hevc', 'av1'] as Codec[] as c}
-            <option value={c} disabled={devices.codecs.length > 0 && !devices.codecs.includes(c)}>{names[c]}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="field">
-        <span>Quality</span>
-        <div class="slide">
-          <input type="range" min="4000" max="80000" step="1000" bind:value={draft.bitrateKbps} />
-          <output class="num">{draft.bitrateKbps / 1000} Mbps</output>
-        </div>
-      </label>
-      <label class="check"><input type="checkbox" bind:checked={draft.showCursor} /> Show the mouse cursor</label>
-      <p class="dim">A full {clock(draft.bufferSecs)} replay uses about {bytes(memory)} of memory. The saved clip is about the same size.</p>
-    </section>
-
-    <section>
-      <h2>Folders</h2>
-      <label class="check"><input type="checkbox" bind:checked={draft.sortByGame} /> Sort clips into folders by game</label>
-      {#if draft.sortByGame}
-        <p class="dim">Replayer names each folder after the fullscreen window. Add a rule to use a different name.</p>
-        {#each draft.folderRules as rule, i}
-          <div class="rule">
-            <span class="dim">Title contains</span>
-            <input type="text" bind:value={rule.contains} aria-label="Window title contains" />
-            <span class="dim">save in</span>
-            <input type="text" bind:value={rule.folder} aria-label="Folder name" />
-            <button class="quiet" onclick={() => draft.folderRules.splice(i, 1)}>Remove</button>
-          </div>
-        {/each}
-        <button onclick={() => draft.folderRules.push({ contains: '', folder: '' })}>Add rule</button>
-      {/if}
-    </section>
-
-    <section>
-      <h2>Updates</h2>
-      <p>
-        You have version {updates.current}.
-        {#if updates.release}
-          Version {updates.release.version} is available ({bytes(updates.release.size)}).
-        {:else if updates.checked}
-          This is the latest version.
-        {/if}
-      </p>
-      {#if updates.release?.notes}<pre>{updates.release.notes}</pre>{/if}
-      {#if updates.error}<p class="error">{updates.error}</p>{/if}
-      <div class="slide">
-        {#if updates.release}
-          <button class="primary" onclick={installUpdate} disabled={updates.progress !== null}>
-            {updates.progress === null ? 'Update and restart' : 'Updating…'}
-          </button>
-        {/if}
-        <button onclick={checkForUpdate} disabled={updates.checking || updates.progress !== null}>
-          {updates.checking ? 'Checking…' : 'Check now'}
+  <div class="columns">
+    <nav aria-label="Settings">
+      {#each Object.entries(pages) as [id, name]}
+        <button class={['quiet', { on: page === id }]} aria-current={page === id ? 'page' : undefined} onclick={() => (page = id as Page)}>
+          {name}
+          {#if id === 'updates' && updates.release}<span class="dot" title="An update is available"></span>{/if}
         </button>
+      {/each}
+    </nav>
+    {#key page}
+      <div class="scroll">
+        <div class="body">
+          {#if page === 'replay'}
+            <Replay bind:draft bind:label bind:autostart {notify} />
+          {:else if page === 'audio'}
+            <Audio bind:draft {devices} />
+          {:else if page === 'video'}
+            <Video bind:draft {devices} reload={loadDevices} />
+          {:else if page === 'folders'}
+            <Folders bind:draft />
+          {:else if page === 'updates'}
+            <Updates bind:draft />
+          {/if}
+        </div>
       </div>
-      <label class="check"><input type="checkbox" bind:checked={draft.checkForUpdates} /> Check for updates automatically</label>
-    </section>
+    {/key}
   </div>
   {#if dirty}
     <footer>
@@ -221,64 +111,72 @@
     display: flex;
     flex-direction: column;
   }
-  .scroll {
+  .columns {
     flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+  }
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 20px 10px;
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  nav button {
+    flex: none;
+    justify-content: flex-start;
+  }
+  nav .on {
+    background: var(--raised);
+    color: var(--text);
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .scroll {
     overflow-y: auto;
     padding: 20px 24px 40px;
   }
-  section {
+  .body {
     max-width: 720px;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    container-type: inline-size;
     justify-items: start;
-    gap: 12px;
-    padding: 22px 0;
-    border-bottom: 1px solid var(--line);
+    gap: 14px;
   }
-  section:last-child {
-    border: 0;
+  /* Shared by the pages in settings/. */
+  .body :global(h1) {
+    margin-bottom: 4px;
   }
-  .field {
+  .body :global(.field) {
     display: grid;
     grid-template-columns: 130px minmax(0, 1fr);
     align-items: center;
     width: 100%;
   }
-  .slide,
-  .path {
+  .body :global(:is(.slide, .path)) {
     display: flex;
     align-items: center;
     gap: 12px;
   }
-  .slide input,
-  .path input {
+  .body :global(:is(.slide, .path) input) {
     flex: 1;
   }
-  .slide output {
+  .body :global(.slide output) {
     width: 72px;
   }
-  pre {
-    margin: 0;
-    padding: 12px;
-    width: 100%;
-    max-height: 200px;
-    overflow: auto;
-    border-radius: 8px;
-    background: var(--panel);
-    font: inherit;
-    white-space: pre-wrap;
-    user-select: text;
-  }
-  .check {
+  .body :global(.check) {
     display: flex;
     align-items: center;
     gap: 10px;
-  }
-  .rule {
-    display: grid;
-    grid-template-columns: auto 1fr auto 1fr auto;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
   }
   footer {
     display: flex;
