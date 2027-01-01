@@ -75,7 +75,7 @@
     {#each Object.entries(pages) as [id, name]}
       <button class={['quiet', { on: page === id }]} aria-current={page === id ? 'page' : undefined} onclick={() => (page = id as Page)}>
         {name}
-        {#if id === 'updates' && updates.release}<span class="dot" title="An update is available"></span>{/if}
+        {#if id === 'updates' && updates.release}<span class="badge" title="An update is available"></span>{/if}
       </button>
     {/each}
   </nav>
@@ -122,12 +122,6 @@
   nav .on {
     background: var(--raised);
     color: var(--text);
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent);
   }
   .scroll {
     flex: 1;

@@ -10,7 +10,7 @@
   import SettingsPage from './lib/Settings.svelte';
   import Setup from './lib/Setup.svelte';
   import UpdateNotice from './lib/UpdateNotice.svelte';
-  import { watchUpdates } from './lib/updates.svelte';
+  import { updates, watchUpdates } from './lib/updates.svelte';
 
   let page = $state<'clips' | 'settings'>('clips');
   let clips = $state<Clip[] | null>(null);
@@ -104,15 +104,16 @@
       Replayer
       <button
         class={['quiet icon gear', { on: page === 'settings' }]}
-        aria-label="Settings"
+        aria-label={updates.release ? 'Settings, an update is available' : 'Settings'}
         aria-current={page === 'settings' ? 'page' : undefined}
-        title="Settings"
+        title={updates.release ? 'Settings (an update is available)' : 'Settings'}
         onclick={() => go('settings')}
       >
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
           <path d="M10.1 5.0L10.4 2.1L13.6 2.1L13.9 5.0L15.6 5.8L17.9 3.9L20.1 6.1L18.2 8.4L19.0 10.1L21.9 10.4L21.9 13.6L19.0 13.9L18.2 15.6L20.1 17.9L17.9 20.1L15.6 18.2L13.9 19.0L13.6 21.9L10.4 21.9L10.1 19.0L8.4 18.2L6.1 20.1L3.9 17.9L5.8 15.6L5.0 13.9L2.1 13.6L2.1 10.4L5.0 10.1L5.8 8.4L3.9 6.1L6.1 3.9L8.4 5.8z" />
           <circle cx="12" cy="12" r="3" />
         </svg>
+        {#if updates.release}<span class="badge"></span>{/if}
       </button>
     </div>
     <FolderTree
@@ -183,7 +184,18 @@
     font-weight: 600;
   }
   .gear {
+    position: relative;
     margin-left: auto;
+  }
+  .gear .badge {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    /* A gap, so the dot stands out from the gear. */
+    outline: 2px solid var(--panel);
+  }
+  .gear:is(.on, :hover) .badge {
+    outline-color: var(--raised);
   }
   .gear.on {
     background: var(--raised);
