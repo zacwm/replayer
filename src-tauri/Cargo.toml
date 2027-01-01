@@ -1,6 +1,6 @@
 [package]
 name = "replayer"
-version = "0.5.0"
+version = "0.6.0"
 description = "Instant replay with separate audio tracks"
 edition = "2021"
 license = "MIT"
