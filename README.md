@@ -12,6 +12,8 @@ Each clip has separate audio tracks. You can change them in Settings. The defaul
 
 You can play, trim and delete your clips on the Clips page.
 
+![A clip open in Replayer, with a waveform for each audio track and handles to trim it](docs/trim.webp)
+
 Replayer stores the exe name of the program you were using inside each clip, such as `osu!.exe`. People you send a clip to can read it. You can turn this off on the Clip files page in Settings, where you can also change how clips are named.
 
 ## Folders
