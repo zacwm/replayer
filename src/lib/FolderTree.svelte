@@ -28,8 +28,10 @@
   let {
     clips,
     folders,
-    choice,
-    onchoose,
+    choice = $bindable(),
+    current,
+    openClip,
+    onopen,
     onmove,
     onchange,
     notify,
@@ -37,7 +39,12 @@
     clips: Clip[];
     folders: string[];
     choice: Choice;
-    onchoose: (choice: Choice) => void;
+    /** False while another page, such as Settings, is on screen. */
+    current: boolean;
+    /** The clip in the editor, which has to stay where it is. */
+    openClip: Clip | null;
+    /** A folder was clicked, so show its clips. */
+    onopen: () => void;
     /** Clips were dropped on a folder. */
     onmove: (clips: Clip[], folder: string) => void;
     /** Reload the folders. */
@@ -94,14 +101,21 @@
     await onchange();
   }
 
+  /** Say so if the clip in the editor is in this folder. */
+  function busy(folder: string): boolean {
+    const yes = !!openClip && inFolder(openClip, folder);
+    if (yes) notify('Close the open clip before changing its folder', true);
+    return yes;
+  }
+
   /** Rename or move a folder, and keep showing it if it was on screen. */
   async function relocate(from: string, parent: string, name: string) {
-    if (from === (parent ? `${parent}/${name}` : name)) return;
+    if (from === (parent ? `${parent}/${name}` : name) || busy(from)) return;
     const shown = choice; // reloading resets it, because the old folder is gone
     try {
       const to = await api.moveFolder(from, parent, name);
       await onchange();
-      if (shown === from || shown?.startsWith(from + '/')) onchoose(to + shown.slice(from.length));
+      if (shown === from || shown?.startsWith(from + '/')) choice = to + shown.slice(from.length);
     } catch (e) {
       notify(String(e), true);
       await onchange();
@@ -109,6 +123,7 @@
   }
 
   async function remove(f: Folder) {
+    if (busy(f.path)) return;
     try {
       if (!(await removeFolder(f.path, f.count))) return;
       notify('Folder moved to the Recycle Bin');
@@ -180,7 +195,7 @@
 
 {#snippet item(name: string, value: Choice, count: number, f?: Folder)}
   <button
-    class={['quiet name', { on: choice === value, over: value !== null && over === value }]}
+    class={['quiet name', { on: current && choice === value, over: value !== null && over === value }]}
     draggable={!!f}
     ondragstart={(e) => f && startDrag(e, { folder: f.path }, f.name)}
     ondragend={endDrag}
@@ -190,9 +205,12 @@
     onkeydown={(e) => {
       if (f && e.key === 'F2') rename(f);
     }}
-    aria-current={choice === value ? 'true' : undefined}
+    aria-current={current && choice === value ? 'true' : undefined}
     title={value || name}
-    onclick={() => onchoose(value)}
+    onclick={() => {
+      choice = value;
+      onopen();
+    }}
   >
     {#if value === null}
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -259,9 +277,20 @@
 
 <style>
   nav {
-    padding: 20px 10px;
-    border-right: 1px solid var(--line);
+    flex: 1;
+    min-height: 0;
+    /* Reaches the edges of the sidebar, so the scrollbar sits beside the names. */
+    margin: 0 -12px 12px;
+    padding: 0 2px 0 12px;
     overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  /* Inside the buttons, because the edges of the list would cut it off. */
+  nav :focus-visible {
+    outline-offset: -2px;
+  }
+  nav::-webkit-scrollbar-thumb {
+    border-color: var(--panel);
   }
   ul {
     margin: 0;

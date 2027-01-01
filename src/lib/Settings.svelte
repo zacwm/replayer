@@ -71,35 +71,33 @@
 </script>
 
 <div class="page">
-  <div class="columns">
-    <nav aria-label="Settings">
-      {#each Object.entries(pages) as [id, name]}
-        <button class={['quiet', { on: page === id }]} aria-current={page === id ? 'page' : undefined} onclick={() => (page = id as Page)}>
-          {name}
-          {#if id === 'updates' && updates.release}<span class="dot" title="An update is available"></span>{/if}
-        </button>
-      {/each}
-    </nav>
-    {#key page}
-      <div class="scroll">
-        <div class="body">
-          {#if page === 'replay'}
-            <Replay bind:draft bind:label bind:autostart {notify} />
-          {:else if page === 'files'}
-            <Files bind:draft />
-          {:else if page === 'audio'}
-            <Audio bind:draft {devices} />
-          {:else if page === 'video'}
-            <Video bind:draft {devices} reload={loadDevices} />
-          {:else if page === 'folders'}
-            <Folders bind:draft saved={settings.config} />
-          {:else if page === 'updates'}
-            <Updates bind:draft />
-          {/if}
-        </div>
+  <nav aria-label="Settings">
+    {#each Object.entries(pages) as [id, name]}
+      <button class={['quiet', { on: page === id }]} aria-current={page === id ? 'page' : undefined} onclick={() => (page = id as Page)}>
+        {name}
+        {#if id === 'updates' && updates.release}<span class="dot" title="An update is available"></span>{/if}
+      </button>
+    {/each}
+  </nav>
+  {#key page}
+    <div class="scroll">
+      <div class="body">
+        {#if page === 'replay'}
+          <Replay bind:draft bind:label bind:autostart {notify} />
+        {:else if page === 'files'}
+          <Files bind:draft />
+        {:else if page === 'audio'}
+          <Audio bind:draft {devices} />
+        {:else if page === 'video'}
+          <Video bind:draft {devices} reload={loadDevices} />
+        {:else if page === 'folders'}
+          <Folders bind:draft saved={settings.config} />
+        {:else if page === 'updates'}
+          <Updates bind:draft />
+        {/if}
       </div>
-    {/key}
-  </div>
+    </div>
+  {/key}
   {#if dirty}
     <footer>
       <span class="dim">If you changed audio sources or video settings, saving clears the current replay.</span>
@@ -115,23 +113,11 @@
     display: flex;
     flex-direction: column;
   }
-  .columns {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: 168px minmax(0, 1fr);
-  }
   nav {
     display: flex;
-    flex-direction: column;
     gap: 2px;
-    padding: 20px 10px;
-    border-right: 1px solid var(--line);
-    overflow-y: auto;
-  }
-  nav button {
-    flex: none;
-    justify-content: flex-start;
+    padding: 16px 12px 12px;
+    border-bottom: 1px solid var(--line);
   }
   nav .on {
     background: var(--raised);
@@ -140,11 +126,12 @@
   .dot {
     width: 8px;
     height: 8px;
-    margin-left: auto;
     border-radius: 50%;
     background: var(--accent);
   }
   .scroll {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 20px 24px 40px;
   }
