@@ -370,7 +370,7 @@ fn peaks(path: &Path, buckets: u64) -> Result<Vec<u8>> {
         let n = (i + 1) * frames / buckets - i * frames / buckets;
         buf.resize((n * FRAME_BYTES) as usize, 0);
         r.read_exact(&mut buf)?;
-        let max = buf.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs()).max();
+        let max = buf.as_chunks().0.iter().map(|b| i16::from_le_bytes(*b).unsigned_abs()).max();
         // The square root makes quiet speech visible next to loud games.
         out.push(((max.unwrap_or(0) as f32 / 32768.0).sqrt() * 255.0) as u8);
     }
